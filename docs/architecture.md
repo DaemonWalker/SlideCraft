@@ -25,7 +25,11 @@ App.vue
 | `app/src/showcase/` | 组件目录、真实示例、搜索、API 与 Pages 展示界面 |
 | `app/src/core/types.ts` | 定义 `DeckDefinition` 与 `SlideDefinition` |
 | `app/src/core/useDeck.ts` | 当前页状态、边界约束、Hash 和文档标题 |
+| `app/src/core/useReducedMotion.ts` | 响应式跟踪 `prefers-reduced-motion`，供动效组件降级使用 |
 | `app/src/core/SlideViewport.vue` | 1920 × 1080 画布测量、缩放与居中 |
+| `app/src/core/presenter.ts` | 多屏能力检测、全屏目标、演讲者会话和同步消息类型 |
+| `app/src/core/PresenterView.vue` | 当前页、下一页、讲师备注、计时和演讲者控制 |
+| `app/src/core/AudienceView.vue` | 副屏只读幻灯片视图 |
 | `app/src/core/Slide.vue` | 标准页面结构和内容溢出检测 |
 | `app/src/components/` | 可复用布局、内容组件和语言选择器 |
 | `app/src/decks/demo/` | 示例课件注册表和每页组件 |
@@ -84,6 +88,21 @@ scale = Math.max(0.01, Math.min(
 - 浏览器标题由两位页码、当前页标题和课件标题组成，语言切换后会更新。
 
 键盘、按钮、总览和触屏手势都复用同一组导航方法。图片预览等原生 `dialog` 打开时，页面级快捷键会让位于弹层交互。
+
+## 演讲者模式与多屏同步
+
+`App.vue` 通过 `getScreenDetails` 和 `BroadcastChannel` 做能力检测；不支持这些能力的浏览器不显示演讲者入口，普通演示行为不变。
+
+在 Chrome／Edge 中点击“演讲者”后，框架按以下顺序初始化：
+
+1. 请求多屏窗口管理权限，并选择当前屏幕作为演讲者屏幕、另一块屏幕作为观众屏幕。
+2. 当前窗口切换为 `AudienceView`，通过 `requestFullscreen({ screen })` 在观众屏幕全屏。
+3. 利用同一次用户激活，在原演讲者屏幕打开带独立 `session` 参数的 `PresenterView`。
+4. 两个窗口通过会话专属的 `BroadcastChannel` 握手，之后以演讲者窗口的当前页和语言为准同步观众窗口。
+
+演讲者视图提供当前页、下一页、讲师备注、可重置计时、语言切换和翻页控制。当前只同步页码与语言，不同步页面组件内部的逐步显现、图片预览等局部交互状态。
+
+权限被拒绝、没有可用副屏、演讲者窗口被拦截、自动全屏失败或握手超时时，框架会关闭本次创建的窗口、退出全屏、清理通道并用 `window.alert` 提示，然后回到普通演示。退出演讲者模式或在副屏按 `Esc` 也会执行会话清理。
 
 ## 多语言状态
 

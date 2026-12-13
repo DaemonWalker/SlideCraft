@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import Slide from '../core/Slide.vue'
 import {
   ArchitectureDiagram,
@@ -24,12 +24,14 @@ import {
   SectionLayout,
   SequenceDiagram,
   Stack,
+  StepReveal,
   TabPanel,
   TagList,
   TerminalBlock,
   Timeline,
   TitleLayout,
   TwoColumn,
+  TypewriterText,
 } from '../components'
 import type { ArchitectureEdge, ArchitectureNode } from '../components/content/ArchitectureDiagram.vue'
 import type { DiffLine } from '../components/content/CodeDiff.vue'
@@ -40,6 +42,7 @@ import type { FlowItem } from '../components/content/FlowDiagram.vue'
 import type { ProcessStep } from '../components/layout/ProcessLayout.vue'
 import type { HttpRequest, HttpResponse } from '../components/content/RequestResponse.vue'
 import type { SequenceMessage, SequenceParticipant } from '../components/content/SequenceDiagram.vue'
+import type { StepRevealStep } from '../components/content/StepReveal.vue'
 import type { TerminalEntry } from '../components/content/TerminalBlock.vue'
 import type { TimelineItem } from '../components/content/Timeline.vue'
 import viewportDiagram from '../assets/viewport-diagram.svg'
@@ -83,6 +86,9 @@ const sequenceMessages = computed(() => tm<SequenceMessage[]>('showcase.examples
 const cycleSteps = computed(() => tm<CycleStep[]>('showcase.examples.cycleSteps'))
 const flowItems = computed(() => tm<FlowItem[]>('showcase.examples.flowItems'))
 const timelineItems = computed(() => tm<TimelineItem[]>('showcase.examples.timelineItems'))
+const revealSteps = computed(() => tm<StepRevealStep[]>('showcase.examples.revealSteps'))
+const typewriterTokens = computed(() => tm<string[]>('showcase.examples.typewriterTokens'))
+const revealStep = ref(1)
 const request = computed<HttpRequest>(() => ({
   method: 'POST',
   path: '/api/orders',
@@ -389,6 +395,28 @@ const diffLines: DiffLine[] = [
     <FlowDiagram v-else-if="componentId === 'flow-diagram'" :items="flowItems" />
 
     <Timeline v-else-if="componentId === 'timeline'" :items="timelineItems" />
+
+    <StepReveal
+      v-else-if="componentId === 'step-reveal'"
+      v-model:active-step="revealStep"
+      :steps="revealSteps"
+      :keyboard="false"
+      :aria-label="t('showcase.examples.revealAriaLabel')"
+    >
+      <template #before>{{ t('showcase.examples.revealBefore') }}</template>
+      <template #after>{{ t('showcase.examples.revealAfter') }}</template>
+    </StepReveal>
+
+    <TypewriterText
+      v-else-if="componentId === 'typewriter-text'"
+      :tokens="typewriterTokens"
+      :speed="260"
+      highlight-latest
+      :aria-label="t('showcase.examples.typewriterFullText')"
+    >
+      <template #label>{{ t('showcase.examples.typewriterLabel') }}</template>
+      {{ t('showcase.examples.typewriterNote') }}
+    </TypewriterText>
   </Slide>
 </template>
 

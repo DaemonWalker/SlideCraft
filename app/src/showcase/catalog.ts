@@ -1,4 +1,4 @@
-export type ComponentCategory = 'layout' | 'text' | 'media' | 'diagram'
+export type ComponentCategory = 'layout' | 'text' | 'media' | 'diagram' | 'motion'
 
 export interface ComponentCatalogItem {
   id: string
@@ -332,10 +332,13 @@ export const componentCatalog: ComponentCatalogItem[] = [
     props: ['nodes: ArchitectureNode[]', 'edges?: ArchitectureEdge[] = []', "caption?: string = ''", 'width?: number = 1200', 'height?: number = 560'],
     slots: [],
     code: `<ArchitectureDiagram
-  :nodes="nodes"
-  :edges="edges"
+  :nodes="[
+    { id: 'client', title: 'Web client', x: 160, y: 140, kind: 'client', icon: 'browser', height: 110 },
+    { id: 'api', title: 'API service', x: 520, y: 140, icon: 'server', height: 110 },
+    { id: 'db', title: 'Database', x: 880, y: 140, kind: 'database', icon: 'database', height: 110 },
+  ]"
+  :edges="[{ from: 'client', to: 'api' }, { from: 'api', to: 'db' }]"
   caption="Order service architecture"
-  :height="460"
 />`,
   },
   {
@@ -401,8 +404,42 @@ export const componentCatalog: ComponentCatalogItem[] = [
   />
 </Slide>`,
   },
+  {
+    id: 'step-reveal',
+    name: 'StepReveal',
+    category: 'motion',
+    source: 'content/StepReveal.vue',
+    props: ['steps: StepRevealStep[]', 'activeStep?: number = 0', 'keyboard?: boolean = true', 'showControls?: boolean = true', 'restartOnEnter?: boolean = true', "ariaLabel?: string = ''"],
+    slots: ['default', 'before', 'after'],
+    code: `<StepReveal
+  v-model:active-step="step"
+  :steps="steps"
+  :keyboard="false"
+  aria-label="Troubleshooting steps"
+>
+  <template #before>Check each layer in order.</template>
+  <template #after>Re-run the checks after applying a fix.</template>
+</StepReveal>`,
+  },
+  {
+    id: 'typewriter-text',
+    name: 'TypewriterText',
+    category: 'motion',
+    source: 'content/TypewriterText.vue',
+    props: ['tokens: string[]', 'speed?: number = 260', 'startDelay?: number = 400', 'loop?: boolean = true', 'loopDelay?: number = 1600', 'highlightLatest?: boolean = true', 'cursor?: boolean = false', 'autoPlay?: boolean = true', "ariaLabel?: string = ''"],
+    slots: ['label', 'default'],
+    code: `<TypewriterText
+  :tokens="tokens"
+  :speed="240"
+  highlight-latest
+  aria-label="The weather is nice today, let's take a walk in the park."
+>
+  <template #label>Example: predicting the next token</template>
+  Each step appends one token back to the input.
+</TypewriterText>`,
+  },
 ]
 
-export const componentCategories: ComponentCategory[] = ['layout', 'text', 'media', 'diagram']
+export const componentCategories: ComponentCategory[] = ['layout', 'text', 'media', 'diagram', 'motion']
 
 export const findComponent = (id: string) => componentCatalog.find((item) => item.id === id)

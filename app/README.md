@@ -9,8 +9,9 @@
 - 页面内部不随窗口重排，开发模式下提供内容溢出提示。
 - 按钮、键盘、触屏翻页和 Hash 页码定位。
 - 幻灯片总览、讲师备注、快捷键帮助和全屏演示。
+- Chrome／Edge 多屏演讲者模式，支持双窗口页码与语言同步，并在初始化失败时回退普通演示。
 - 全屏时隐藏工具栏、底部导航和进度条。
-- 28 个布局与内容组件，以及 9 页示例课件。
+- 30 个布局与内容组件，以及 9 页示例课件。
 - GitHub Pages 组件展示站，提供搜索、真实预览、API、示例代码和三语言切换。
 - 中文、日文、英文切换，覆盖工具栏、课件正文、总览、讲师备注和浏览器标题。
 - 自动保存语言选择，下次打开时恢复。
@@ -56,7 +57,7 @@ Pages 构建同样输出 `dist/index.html`，但根组件切换为 `src/showcase
 
 ```text
 src/
-├─ core/                 # Slide、SlideViewport、翻页逻辑和类型
+├─ core/                 # Slide、SlideViewport、翻页、演讲者模式、同步协议和类型
 ├─ components/
 │  ├─ layout/            # TwoColumn、Grid、Stack
 │  ├─ content/           # 列表、卡片、代码、图片、表格、流程等
@@ -179,6 +180,7 @@ export const myCourse: DeckDefinition = {
 | 开发配置 | `ConfigBlock`、`RequestResponse` |
 | 数据 | `DataHighlight`、`DataTable` |
 | 图形 | `FlowDiagram`、`Timeline`、`ArchitectureDiagram`、`SequenceDiagram`、`CycleDiagram` |
+| 动效 | `StepReveal`、`TypewriterText` |
 
 所有组件都可以使用 Vue Props 和 Slots 扩展。特殊页面可以直接编写 HTML、CSS 或 SVG，不必强行套用现有组件。
 
