@@ -526,7 +526,7 @@ interface ArchitectureEdge {
 `ArchitectureNodeIcon` 与 `ArchitectureNode` 均从 `components/content/ArchitectureDiagram.vue` 导出。`icon` 为可选字段，映射到内置 `@lucide/vue` 图标（其中 `browser` 使用 `AppWindow` 图标）：
 
 - 不传 `icon` 时节点坐标、尺寸与文字位置与扩展前完全一致。
-- 传入 `icon` 后，节点顶部居中显示 24×24 图标，颜色与该节点 `kind` 的边框色一致；`title` 与 `description` 在无图标坐标基础上下移 14px，间距保持不变。建议带图标节点显式设置 `height >= 100`（如 `110`），组件不会强制修改节点高度。
+- 传入 `icon` 后，节点默认高度由 86 变为 112，顶部居中显示 30×30 图标，颜色与该节点 `kind` 的边框色一致；`title` 与 `description` 基线随图标自动下移，与图标保持间距。显式传入 `height` 的节点仍按自定义高度渲染。
 - 字典或运行时传入未知 `icon` 值时，开发环境输出 `[SlideCraft]` 警告并忽略该图标，按无图标节点渲染。
 - 支持 `<Slide dark>`，节点、连线、文字与图标均使用深色主题变量。
 

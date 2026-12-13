@@ -151,11 +151,11 @@ export const showcaseMessages: Record<Locale, MessageTree> = {
       ],
       architectureCaption: '订单服务架构',
       architectureNodes: [
-        { id: 'client', title: 'Web 客户端', description: 'Vue 应用', x: 140, y: 100, kind: 'client', icon: 'browser', height: 106 },
-        { id: 'gateway', title: 'API 网关', description: '鉴权与路由', x: 470, y: 100, icon: 'cloud', height: 106 },
-        { id: 'orders', title: '订单服务', description: '业务处理', x: 800, y: 100, icon: 'server', height: 106 },
+        { id: 'client', title: 'Web 客户端', description: 'Vue 应用', x: 140, y: 100, kind: 'client', icon: 'browser' },
+        { id: 'gateway', title: 'API 网关', description: '鉴权与路由', x: 470, y: 100, icon: 'cloud' },
+        { id: 'orders', title: '订单服务', description: '业务处理', x: 800, y: 100, icon: 'server' },
         { id: 'queue', title: '消息队列', description: '订单事件', x: 470, y: 340, kind: 'queue' },
-        { id: 'database', title: '订单数据库', description: '持久化', x: 800, y: 340, kind: 'database', icon: 'database', height: 106 },
+        { id: 'database', title: '订单数据库', description: '持久化', x: 800, y: 340, kind: 'database', icon: 'database' },
       ],
       architectureEdges: [
         { from: 'client', to: 'gateway', label: 'HTTPS' },
@@ -357,11 +357,11 @@ export const showcaseMessages: Record<Locale, MessageTree> = {
       ],
       architectureCaption: '注文サービス構成',
       architectureNodes: [
-        { id: 'client', title: 'Web クライアント', description: 'Vue アプリ', x: 140, y: 100, kind: 'client', icon: 'browser', height: 106 },
-        { id: 'gateway', title: 'API ゲートウェイ', description: '認証とルーティング', x: 470, y: 100, icon: 'cloud', height: 106 },
-        { id: 'orders', title: '注文サービス', description: '業務処理', x: 800, y: 100, icon: 'server', height: 106 },
+        { id: 'client', title: 'Web クライアント', description: 'Vue アプリ', x: 140, y: 100, kind: 'client', icon: 'browser' },
+        { id: 'gateway', title: 'API ゲートウェイ', description: '認証とルーティング', x: 470, y: 100, icon: 'cloud' },
+        { id: 'orders', title: '注文サービス', description: '業務処理', x: 800, y: 100, icon: 'server' },
         { id: 'queue', title: 'メッセージキュー', description: '注文イベント', x: 470, y: 340, kind: 'queue' },
-        { id: 'database', title: '注文データベース', description: '永続化', x: 800, y: 340, kind: 'database', icon: 'database', height: 106 },
+        { id: 'database', title: '注文データベース', description: '永続化', x: 800, y: 340, kind: 'database', icon: 'database' },
       ],
       architectureEdges: [
         { from: 'client', to: 'gateway', label: 'HTTPS' },
@@ -563,11 +563,11 @@ export const showcaseMessages: Record<Locale, MessageTree> = {
       ],
       architectureCaption: 'Order service architecture',
       architectureNodes: [
-        { id: 'client', title: 'Web client', description: 'Vue application', x: 140, y: 100, kind: 'client', icon: 'browser', height: 106 },
-        { id: 'gateway', title: 'API gateway', description: 'Auth and routing', x: 470, y: 100, icon: 'cloud', height: 106 },
-        { id: 'orders', title: 'Order service', description: 'Business logic', x: 800, y: 100, icon: 'server', height: 106 },
+        { id: 'client', title: 'Web client', description: 'Vue application', x: 140, y: 100, kind: 'client', icon: 'browser' },
+        { id: 'gateway', title: 'API gateway', description: 'Auth and routing', x: 470, y: 100, icon: 'cloud' },
+        { id: 'orders', title: 'Order service', description: 'Business logic', x: 800, y: 100, icon: 'server' },
         { id: 'queue', title: 'Message queue', description: 'Order events', x: 470, y: 340, kind: 'queue' },
-        { id: 'database', title: 'Order database', description: 'Persistence', x: 800, y: 340, kind: 'database', icon: 'database', height: 106 },
+        { id: 'database', title: 'Order database', description: 'Persistence', x: 800, y: 340, kind: 'database', icon: 'database' },
       ],
       architectureEdges: [
         { from: 'client', to: 'gateway', label: 'HTTPS' },

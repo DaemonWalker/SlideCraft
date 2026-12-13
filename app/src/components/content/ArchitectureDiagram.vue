@@ -54,7 +54,7 @@ const markerId = useId()
 const nodes = computed(() => props.nodes.map((node) => ({
   ...node,
   width: node.width ?? 190,
-  height: node.height ?? 86,
+  height: node.height ?? (node.icon ? 112 : 86),
   kind: node.kind ?? 'service',
   iconComponent: node.icon ? nodeIcons[node.icon] : undefined,
 })))
@@ -130,24 +130,24 @@ watch(() => props.nodes.map((node) => node.icon), (icons) => {
         <component
           :is="node.iconComponent"
           v-if="node.iconComponent"
-          :x="node.x - 12"
-          :y="node.y - node.height / 2 + 16"
-          :width="24"
-          :height="24"
+          :x="node.x - 15"
+          :y="node.y - node.height / 2 + 14"
+          :width="30"
+          :height="30"
           :stroke-width="2"
           class="architecture-diagram__node-icon"
           aria-hidden="true"
         />
         <text
           :x="node.x"
-          :y="node.iconComponent ? node.y + (node.description ? 9 : 21) : node.y + (node.description ? -5 : 7)"
+          :y="node.iconComponent ? node.y + (node.description ? 14 : 30) : node.y + (node.description ? -5 : 7)"
           class="architecture-diagram__node-title"
           text-anchor="middle"
         >{{ node.title }}</text>
         <text
           v-if="node.description"
           :x="node.x"
-          :y="node.iconComponent ? node.y + 38 : node.y + 24"
+          :y="node.iconComponent ? node.y + 44 : node.y + 24"
           class="architecture-diagram__node-description"
           text-anchor="middle"
         >{{ node.description }}</text>
@@ -212,8 +212,8 @@ watch(() => props.nodes.map((node) => node.icon), (icons) => {
 .architecture-diagram__node--external > rect { fill: var(--surface-muted); stroke: var(--ink-muted); stroke-dasharray: 7 5; }
 
 .architecture-diagram svg.architecture-diagram__node-icon {
-  width: 24px;
-  height: 24px;
+  width: 30px;
+  height: 30px;
   fill: none;
   stroke-width: 2;
 }

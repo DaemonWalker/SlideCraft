@@ -333,9 +333,9 @@ export const componentCatalog: ComponentCatalogItem[] = [
     slots: [],
     code: `<ArchitectureDiagram
   :nodes="[
-    { id: 'client', title: 'Web client', x: 160, y: 140, kind: 'client', icon: 'browser', height: 110 },
-    { id: 'api', title: 'API service', x: 520, y: 140, icon: 'server', height: 110 },
-    { id: 'db', title: 'Database', x: 880, y: 140, kind: 'database', icon: 'database', height: 110 },
+    { id: 'client', title: 'Web client', x: 160, y: 140, kind: 'client', icon: 'browser' },
+    { id: 'api', title: 'API service', x: 520, y: 140, icon: 'server' },
+    { id: 'db', title: 'Database', x: 880, y: 140, kind: 'database', icon: 'database' },
   ]"
   :edges="[{ from: 'client', to: 'api' }, { from: 'api', to: 'db' }]"
   caption="Order service architecture"
