@@ -2,7 +2,7 @@
 
 ## 按主题查阅
 
-- [快速开始](getting-started.md)：安装依赖、启动预览、使用演示功能。
+- [快速开始](getting-started.md)：安装依赖、启动预览、使用演示功能和演讲者模式。
 - [课件制作](authoring.md)：创建页面、注册课件、管理资源和检查溢出。
 - [组件参考](components.md)：查询页面、布局与内容组件的接口。
 - [多语言](internationalization.md)：维护中日英字典，使用 `t()`、`tm()` 和新增语言。

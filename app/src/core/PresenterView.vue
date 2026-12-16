@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { ChevronLeft, ChevronRight, Presentation, X } from '@lucide/vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { ChevronLeft, ChevronRight, Clock3, Presentation, X } from '@lucide/vue'
 import LanguagePicker from '../components/LanguagePicker.vue'
 import SlideViewport from './SlideViewport.vue'
 import type { DeckDefinition, SlideDefinition } from './types'
@@ -22,17 +22,26 @@ const emit = defineEmits<{
   exit: []
 }>()
 
-const { t } = useI18n()
+const { locale, t } = useI18n()
 const slideTitle = (slide: SlideDefinition) => t(`deck.slides.${slide.id}.title`)
 const slideSection = (slide: SlideDefinition) => t(`deck.slides.${slide.id}.section`)
 const slideNotes = (slide: SlideDefinition) => t(`deck.slides.${slide.id}.notes`)
 
-const startedAt = ref(Date.now())
+const startedAt = Date.now()
 const now = ref(Date.now())
+const slideElapsedById = ref<Record<string, number>>({})
+let slideStartedAt = Date.now()
 let timer: ReturnType<typeof setInterval> | undefined
 
-const elapsed = computed(() => {
-  const totalSeconds = Math.max(0, Math.floor((now.value - startedAt.value) / 1000))
+const currentTime = computed(() => new Date(now.value).toLocaleTimeString(locale.value, {
+  hour: '2-digit',
+  minute: '2-digit',
+  second: '2-digit',
+  hour12: false,
+}))
+
+const formatDuration = (milliseconds: number) => {
+  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000))
   const hours = Math.floor(totalSeconds / 3600)
   const minutes = Math.floor((totalSeconds % 3600) / 60)
   const seconds = totalSeconds % 60
@@ -40,12 +49,21 @@ const elapsed = computed(() => {
   return hours > 0
     ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
     : `${pad(minutes)}:${pad(seconds)}`
-})
-
-const resetTimer = () => {
-  startedAt.value = Date.now()
-  now.value = Date.now()
 }
+
+const elapsed = computed(() => formatDuration(now.value - startedAt))
+const slideElapsed = computed(() => formatDuration(
+  (slideElapsedById.value[props.currentSlide.id] ?? 0) + now.value - slideStartedAt,
+))
+
+watch(() => props.currentSlide.id, (id, previousId) => {
+  const timestamp = Date.now()
+  slideElapsedById.value[id] ??= 0
+  slideElapsedById.value[previousId] = (slideElapsedById.value[previousId] ?? 0)
+    + Math.max(0, timestamp - slideStartedAt)
+  slideStartedAt = timestamp
+  now.value = timestamp
+})
 
 onMounted(() => {
   timer = setInterval(() => {
@@ -77,10 +95,18 @@ onUnmounted(() => {
           <span class="connection-status__dot" aria-hidden="true"></span>
           {{ props.audienceConnected ? t('app.presenter.connected') : t('app.presenter.connecting') }}
         </span>
+        <div class="presenter-clock">
+          <Clock3 :size="16" aria-hidden="true" />
+          <span>{{ t('app.presenter.currentTime') }}</span>
+          <time :aria-label="t('app.presenter.currentTime')">{{ currentTime }}</time>
+        </div>
         <div class="presenter-timer">
           <span>{{ t('app.presenter.elapsed') }}</span>
           <time :aria-label="t('app.presenter.elapsed')">{{ elapsed }}</time>
-          <button type="button" @click="resetTimer">{{ t('app.presenter.resetTimer') }}</button>
+        </div>
+        <div class="presenter-slide-timer">
+          <span>{{ t('app.presenter.slideElapsed') }}</span>
+          <time :aria-label="t('app.presenter.slideElapsed')">{{ slideElapsed }}</time>
         </div>
         <LanguagePicker />
         <button class="presenter-exit" type="button" @click="emit('exit')">
@@ -168,7 +194,9 @@ onUnmounted(() => {
 
 .presenter-brand,
 .presenter-header__actions,
+.presenter-clock,
 .presenter-timer,
+.presenter-slide-timer,
 .presenter-exit,
 .connection-status {
   display: flex;
@@ -227,7 +255,9 @@ onUnmounted(() => {
   background: var(--success);
 }
 
-.presenter-timer {
+.presenter-clock,
+.presenter-timer,
+.presenter-slide-timer {
   gap: 8px;
   padding-left: 14px;
   border-left: 1px solid var(--line);
@@ -236,24 +266,13 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
-.presenter-timer time {
+.presenter-clock time,
+.presenter-timer time,
+.presenter-slide-timer time {
   color: var(--ink);
   font-family: var(--font-code);
   font-size: 17px;
   font-weight: 700;
-}
-
-.presenter-timer button {
-  min-height: 36px;
-  padding: 4px 8px;
-  border-radius: var(--radius-control);
-  color: var(--ink-muted);
-  font-size: 12px;
-}
-
-.presenter-timer button:hover {
-  color: var(--ink);
-  background: var(--surface-muted);
 }
 
 .presenter-exit {
@@ -462,7 +481,9 @@ onUnmounted(() => {
 
 @media (max-width: 1100px) {
   .connection-status,
-  .presenter-timer > span {
+  .presenter-clock > span,
+  .presenter-timer > span,
+  .presenter-slide-timer > span {
     display: none;
   }
 
@@ -484,13 +505,26 @@ onUnmounted(() => {
     padding: 0 12px;
   }
 
-  .presenter-brand span,
-  .presenter-timer {
+  .presenter-brand > div,
+  .presenter-clock > svg {
     display: none;
   }
 
   .presenter-header__actions {
     gap: 6px;
+  }
+
+  .presenter-clock,
+  .presenter-timer,
+  .presenter-slide-timer {
+    gap: 4px;
+    padding-left: 6px;
+  }
+
+  .presenter-clock time,
+  .presenter-timer time,
+  .presenter-slide-timer time {
+    font-size: 15px;
   }
 
   .presenter-exit {

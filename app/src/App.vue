@@ -23,6 +23,7 @@ import {
   createPresenterChannel,
   createPresenterSessionId,
   getInitialPresenterSession,
+  getWindowManagementPermissionState,
   requestFullscreenOnScreen,
   requestScreenDetails,
 } from './core/presenter'
@@ -88,11 +89,14 @@ const clearConnectionTimer = () => {
   }
 }
 
+const presenterManual = ref(false)
+
 const closePresenterSession = () => {
   clearConnectionTimer()
   presenterChannel?.close()
   presenterChannel = undefined
   audienceConnected.value = false
+  presenterManual.value = false
   sessionId.value = null
 }
 
@@ -191,11 +195,51 @@ const rollbackPresenter = async (failure: PresenterFailure) => {
   window.alert(t(`app.presenterErrors.${failure}`))
 }
 
+const openPresenterPopup = (id: string, features: string) => {
+  try {
+    presenterWindow = window.open(
+      buildPresenterUrl(id, currentIndex.value),
+      `slidecraft-presenter-${id}`,
+      features,
+    )
+  } catch {
+    presenterWindow = null
+  }
+  if (!presenterWindow) throw new PresenterStartError('popup')
+}
+
+const watchPresenterConnection = () => {
+  connectionTimer = setTimeout(() => {
+    if (role.value === 'audience' && !audienceConnected.value) {
+      void rollbackPresenter('sync')
+    }
+  }, 8000)
+}
+
+const startManualPresenter = () => {
+  closePresenterPopup()
+  closePresenterSession()
+
+  const id = createPresenterSessionId()
+  sessionId.value = id
+  presenterManual.value = true
+  role.value = 'audience'
+  try {
+    setupAudienceChannel(id)
+  } catch {
+    throw new PresenterStartError('sync')
+  }
+
+  openPresenterPopup(id, 'popup=yes,width=1200,height=800')
+  watchPresenterConnection()
+}
+
 const startPresenter = async () => {
   if (!presenterAvailable || presenterStarting.value || role.value !== 'normal') return
   presenterStarting.value = true
 
   try {
+    const permissionWasPrompt = await getWindowManagementPermissionState() === 'prompt'
     let details
     try {
       details = await requestScreenDetails()
@@ -209,6 +253,7 @@ const startPresenter = async () => {
       screen !== presenterScreen && !screen.isInternal
     )) ?? details.screens.find((screen) => screen !== presenterScreen)
     if (!audienceScreen) throw new PresenterStartError('no-screen')
+    if (permissionWasPrompt) throw new PresenterStartError('retry-after-permission')
 
     const id = createPresenterSessionId()
     sessionId.value = id
@@ -232,25 +277,18 @@ const startPresenter = async () => {
       `width=${presenterScreen.availWidth}`,
       `height=${presenterScreen.availHeight}`,
     ].join(',')
-
-    try {
-      presenterWindow = window.open(
-        buildPresenterUrl(id, currentIndex.value),
-        `slidecraft-presenter-${id}`,
-        presenterFeatures,
-      )
-    } catch {
-      presenterWindow = null
-    }
-    if (!presenterWindow) throw new PresenterStartError('popup')
-
-    connectionTimer = setTimeout(() => {
-      if (role.value === 'audience' && !audienceConnected.value) {
-        void rollbackPresenter('sync')
-      }
-    }, 8000)
+    openPresenterPopup(id, presenterFeatures)
+    watchPresenterConnection()
   } catch (error) {
-    const failure = error instanceof PresenterStartError ? error.failure : 'sync'
+    let failure = error instanceof PresenterStartError ? error.failure : 'sync'
+    if (failure === 'permission' || failure === 'fullscreen') {
+      try {
+        startManualPresenter()
+        return
+      } catch (fallbackError) {
+        failure = fallbackError instanceof PresenterStartError ? fallbackError.failure : 'sync'
+      }
+    }
     await rollbackPresenter(failure)
   } finally {
     presenterStarting.value = false
@@ -303,16 +341,21 @@ const syncFullscreen = () => {
   }
 }
 const toggleFullscreen = async () => {
+  const reportFailure = (message: string) => {
+    if (role.value === 'audience') window.alert(message)
+    else showToast(message)
+  }
+
   try {
     if (document.fullscreenElement) {
       await document.exitFullscreen()
     } else if (document.documentElement.requestFullscreen) {
       await document.documentElement.requestFullscreen()
     } else {
-      showToast(t('app.fullscreenUnsupported'))
+      reportFailure(t('app.fullscreenUnsupported'))
     }
   } catch {
-    showToast(t('app.fullscreenFailed'))
+    reportFailure(t('app.fullscreenFailed'))
   }
 }
 
@@ -432,7 +475,13 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <AudienceView v-if="role === 'audience'" :slide="currentSlide" />
+  <AudienceView
+    v-if="role === 'audience'"
+    :slide="currentSlide"
+    :show-controls="presenterManual && !isFullscreen"
+    @fullscreen="toggleFullscreen"
+    @exit="endAudienceSession"
+  />
   <PresenterView
     v-else-if="role === 'presenter'"
     :deck="demoDeck"
