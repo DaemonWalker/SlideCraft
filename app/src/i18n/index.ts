@@ -60,7 +60,6 @@ const zhCN: MessageTree = {
     },
     presenterErrors: {
       permission: '未获得多屏窗口管理权限，已回退到普通演示。',
-      'retry-after-permission': '多屏权限已开启。首次授权后，请再次点击“演讲者”完成双屏连接。',
       'no-screen': '未检测到可用的副屏。请将系统显示模式设为“扩展”而不是“复制／镜像”，然后重试。',
       popup: '演讲者窗口未能打开，请检查弹窗权限，已回退到普通演示。',
       fullscreen: '副屏自动全屏失败，已回退到普通演示。',
@@ -296,7 +295,6 @@ const ja: MessageTree = {
     },
     presenterErrors: {
       permission: '複数ディスプレイのウィンドウ管理権限がないため、通常のプレゼン表示に戻りました。',
-      'retry-after-permission': '複数ディスプレイの権限を許可しました。初回許可後は、もう一度「発表者モード」をクリックして接続を完了してください。',
       'no-screen': '外部ディスプレイが検出されませんでした。OS の表示モードを「複製／ミラーリング」ではなく「拡張」に設定して、もう一度お試しください。',
       popup: '発表者ウィンドウを開けなかったため、通常のプレゼン表示に戻りました。ポップアップの許可を確認してください。',
       fullscreen: '外部ディスプレイの全画面表示に失敗したため、通常のプレゼン表示に戻りました。',
@@ -532,7 +530,6 @@ const en: MessageTree = {
     },
     presenterErrors: {
       permission: 'Multi-screen window management permission was denied. Returned to the standard presentation.',
-      'retry-after-permission': 'Multi-screen permission is enabled. After granting it for the first time, select Presenter again to complete the dual-screen connection.',
       'no-screen': 'No secondary display was detected. Set the system display mode to Extend instead of Duplicate or Mirror, then try again.',
       popup: 'The presenter window could not open. Check the popup permission. Returned to the standard presentation.',
       fullscreen: 'Unable to enter fullscreen on the secondary display. Returned to the standard presentation.',

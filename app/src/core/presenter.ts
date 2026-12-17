@@ -1,6 +1,6 @@
 import type { Locale } from '../i18n'
 
-export type PresenterFailure = 'permission' | 'retry-after-permission' | 'no-screen' | 'popup' | 'fullscreen' | 'sync'
+export type PresenterFailure = 'permission' | 'no-screen' | 'popup' | 'fullscreen' | 'sync'
 
 export interface PresenterScreen {
   availLeft: number
@@ -39,18 +39,6 @@ export const canUsePresenter = () => (
   typeof (window as ScreenDetailsWindow).getScreenDetails === 'function'
   && 'BroadcastChannel' in window
 )
-
-export const getWindowManagementPermissionState = async (): Promise<PermissionState | null> => {
-  if (!navigator.permissions?.query) return null
-  try {
-    const status = await navigator.permissions.query({
-      name: 'window-management',
-    } as unknown as PermissionDescriptor)
-    return status.state
-  } catch {
-    return null
-  }
-}
 
 export const requestScreenDetails = () => {
   const getScreenDetails = (window as ScreenDetailsWindow).getScreenDetails

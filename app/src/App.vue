@@ -23,7 +23,6 @@ import {
   createPresenterChannel,
   createPresenterSessionId,
   getInitialPresenterSession,
-  getWindowManagementPermissionState,
   requestFullscreenOnScreen,
   requestScreenDetails,
 } from './core/presenter'
@@ -239,7 +238,6 @@ const startPresenter = async () => {
   presenterStarting.value = true
 
   try {
-    const permissionWasPrompt = await getWindowManagementPermissionState() === 'prompt'
     let details
     try {
       details = await requestScreenDetails()
@@ -253,7 +251,6 @@ const startPresenter = async () => {
       screen !== presenterScreen && !screen.isInternal
     )) ?? details.screens.find((screen) => screen !== presenterScreen)
     if (!audienceScreen) throw new PresenterStartError('no-screen')
-    if (permissionWasPrompt) throw new PresenterStartError('retry-after-permission')
 
     const id = createPresenterSessionId()
     sessionId.value = id
