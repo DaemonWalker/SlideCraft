@@ -24,8 +24,8 @@ export function useDeck(deck: DeckDefinition, options: UseDeckOptions = {}) {
     if (window.location.hash !== hash) {
       window.history.replaceState(null, '', hash)
     }
-    const deckTitle = options.getDeckTitle?.() ?? deck.title
-    const slideTitle = options.getSlideTitle?.(currentSlide.value) ?? currentSlide.value.title
+    const deckTitle = options.getDeckTitle?.() ?? ''
+    const slideTitle = options.getSlideTitle?.(currentSlide.value) ?? ''
     document.title = `${String(currentIndex.value + 1).padStart(2, '0')}｜${slideTitle}｜${deckTitle}`
   }
 

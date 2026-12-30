@@ -1,0 +1,871 @@
+/*
+ * Engineering Blueprint optional theme.
+ * Scoped strictly to .slide-canvas[data-theme='engineering-blueprint'] so the
+ * default theme and courseware without `theme: 'engineering-blueprint'` are
+ * never affected.
+ */
+
+.slide-canvas[data-theme='engineering-blueprint'] {
+  --p-blue: #2563eb;
+  --p-cyan: #60a5fa;
+  --p-orange: #b45309;
+  --p-green: #15803d;
+  --p-red: #b91c1c;
+
+  --surface-slide: #f5f7fa;
+  --surface-muted: #f8fafc;
+  --surface-dark: #0b1526;
+  --surface-accent: #eef4ff;
+  --surface-warning: #fff7ed;
+  --surface-success: #f0fdf4;
+  --surface-danger: #fef2f2;
+  --surface-highlight: rgb(96 165 250 / 18%);
+
+  --ink: #172033;
+  --ink-muted: #42526a;
+  --on-dark: #f8fafc;
+  --on-dark-muted: #a7b4c7;
+
+  --accent: #2563eb;
+  --accent-on-dark: #60a5fa;
+  --warning: #b45309;
+  --success: #15803d;
+  --danger: #b91c1c;
+
+  --line: #d9e2ec;
+  --line-strong: #cbd5e1;
+  --line-dark: #29405f;
+
+  --teal: #0f766e;
+  --surface-teal: #f0fdfa;
+  --ink-subtle: #64748b;
+  --surface-panel-dark: #122139;
+
+  --code-keyword: #93c5fd;
+  --code-string: #86efac;
+  --code-comment: #94a3b8;
+  --code-number: #fcd34d;
+  --code-property: #5eead4;
+  --code-tag: #fca5a5;
+
+  --radius-panel: 16px;
+  --radius-control: 12px;
+
+  color-scheme: light;
+}
+
+@keyframes blueprint-slide-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* 1. Slide frame, typography and density layout */
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide {
+  padding: 48px 80px 36px;
+  color: var(--ink);
+  background: var(--surface-slide);
+  animation: blueprint-slide-enter 300ms ease-out both;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark {
+  color: var(--on-dark);
+  background: var(--surface-dark);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide__topline {
+  min-height: 28px;
+  margin-bottom: 12px;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide__eyebrow {
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .slide__eyebrow {
+  color: var(--accent-on-dark);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide__duration {
+  padding: 4px 14px;
+  border-color: var(--line);
+  color: var(--ink-subtle);
+  background: #ffffff;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .slide__duration {
+  border-color: var(--line-dark);
+  color: var(--on-dark-muted);
+  background: var(--surface-panel-dark);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide__title {
+  max-width: 1640px;
+  color: var(--ink);
+  font-size: 48px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .slide__title {
+  color: var(--on-dark);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide__subtitle {
+  margin-top: 12px;
+  color: var(--ink-muted);
+  font-size: 22px;
+  line-height: 1.5;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .slide__subtitle {
+  color: var(--on-dark-muted);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide__content {
+  margin-top: 32px;
+  row-gap: 32px;
+}
+
+/* Footer is pinned by flex: none while .slide__content flex-grows; density acts on content group. */
+.slide-canvas[data-theme='engineering-blueprint'] .slide__footer {
+  min-height: 44px;
+  flex: none;
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top-color: var(--line);
+  color: var(--ink-subtle);
+  font-size: 18px;
+  font-weight: 400;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide__footer strong {
+  color: var(--ink-muted);
+  font-weight: 600;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .slide__footer {
+  border-top-color: var(--line-dark);
+  color: var(--on-dark-muted);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .slide__footer strong {
+  color: var(--on-dark-muted);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--cover .slide__content {
+  margin-top: 0;
+  row-gap: 0;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide[data-density='low'] .slide__content {
+  justify-content: center;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide[data-density='regular'] .slide__content,
+.slide-canvas[data-theme='engineering-blueprint'] .slide[data-density='full'] .slide__content {
+  justify-content: flex-start;
+}
+
+/* 2. Cards, lists, tags and callouts (conclusion bar) */
+
+.slide-canvas[data-theme='engineering-blueprint'] .content-card {
+  padding: 28px 32px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .content-card--accent {
+  border-color: var(--accent);
+  background: var(--surface-accent);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .content-card--warning {
+  border-color: var(--warning);
+  background: var(--surface-warning);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .content-card--success {
+  border-color: var(--success);
+  background: var(--surface-success);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .content-card__title {
+  margin-bottom: 12px;
+  color: var(--ink);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .content-card__body {
+  color: var(--ink-muted);
+  font-size: 22px;
+  line-height: 1.5;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .callout {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 20px;
+  padding: 16px 24px;
+  border: 0;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  color: var(--ink);
+  background: var(--surface-accent);
+  font-size: 22px;
+  line-height: 1.5;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .callout strong {
+  display: inline;
+  margin-bottom: 0;
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .callout--warning {
+  border-left-color: var(--warning);
+  background: var(--surface-warning);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .callout--warning strong {
+  color: var(--warning);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .callout--success {
+  border-left-color: var(--success);
+  background: var(--surface-success);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .callout--success strong {
+  color: var(--success);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .callout {
+  color: var(--on-dark);
+  background: var(--surface-panel-dark);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .callout strong {
+  color: var(--accent-on-dark);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bullet-list {
+  gap: 20px;
+  color: var(--ink-muted);
+  font-size: 26px;
+  line-height: 1.55;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bullet-list li {
+  color: var(--ink);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bullet-list--ordered li::before {
+  border-radius: 10px;
+  color: var(--accent);
+  background: var(--surface-accent);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .tag-list li {
+  padding: 6px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink-muted);
+  background: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.4;
+  opacity: 1;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .tag-list li {
+  border-color: var(--line-dark);
+  color: var(--on-dark-muted);
+  background: var(--surface-panel-dark);
+}
+
+/* 3. Comparison, process and flow layouts */
+
+.slide-canvas[data-theme='engineering-blueprint'] .comparison-layout {
+  height: auto;
+  flex: none;
+  gap: 32px;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .comparison-layout__panels {
+  flex: none;
+  gap: 24px;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .comparison-layout__panel,
+.slide-canvas[data-theme='engineering-blueprint'] .comparison-layout__panel--after {
+  padding: 28px 32px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .comparison-layout__panel h3 {
+  margin-bottom: 20px;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .comparison-layout__body {
+  color: var(--ink-muted);
+  font-size: 22px;
+  line-height: 1.5;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .process-layout__steps {
+  gap: 48px;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .process-layout__step {
+  min-height: 220px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .process-layout__step--active {
+  border-color: var(--accent);
+  background: var(--surface-accent);
+  box-shadow: none;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .process-layout__number {
+  color: var(--accent);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .process-layout__step strong {
+  margin-top: 16px;
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .process-layout__step p {
+  margin-top: 12px;
+  font-size: 22px;
+  line-height: 1.5;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .process-layout__conclusion {
+  margin-top: 32px;
+  padding: 16px 24px;
+  border: 0;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  color: var(--ink);
+  background: var(--surface-accent);
+  font-size: 22px;
+  line-height: 1.5;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .flow-diagram__node {
+  gap: 10px;
+  padding: 28px 24px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .flow-diagram__node strong {
+  color: var(--ink);
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .flow-diagram__node span {
+  color: var(--ink-muted);
+  font-size: 22px;
+  line-height: 1.5;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .flow-diagram__arrow {
+  color: var(--accent);
+}
+
+/* 4. Metrics, tables, titles and sections */
+
+.slide-canvas[data-theme='engineering-blueprint'] .metric__label {
+  color: var(--ink-muted);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .metric__value {
+  margin-top: 12px;
+  color: var(--ink);
+  font-size: 64px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .metric p {
+  margin-top: 12px;
+  color: var(--ink-muted);
+  font-size: 22px;
+  line-height: 1.5;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .data-table {
+  border: 0;
+  border-collapse: collapse;
+  color: var(--ink-muted);
+  background: transparent;
+  font-size: 22px;
+  line-height: 1.5;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .data-table caption {
+  margin-bottom: 16px;
+  padding: 0;
+  color: var(--ink);
+  font-size: 22px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .data-table th {
+  padding: 18px 24px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  background: #f1f5f9;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .data-table th:first-child {
+  border-top-left-radius: 12px;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .data-table th:last-child {
+  border-top-right-radius: 12px;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .data-table td {
+  padding: 20px 24px;
+  border-bottom: 1px solid var(--line);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .data-table td:first-child {
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .title-layout__eyebrow {
+  color: var(--accent-on-dark);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .title-layout__title {
+  margin-top: 28px;
+  color: var(--on-dark);
+  font-size: 84px;
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .title-layout__accent {
+  color: var(--accent-on-dark);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .title-layout__subtitle {
+  margin-top: 28px;
+  color: var(--on-dark-muted);
+  font-size: 26px;
+  line-height: 1.55;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .title-layout__meta {
+  margin-top: 40px;
+  color: var(--on-dark-muted);
+  font-size: 22px;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .section-layout__number {
+  color: var(--accent-on-dark);
+  font-size: 140px;
+  font-weight: 700;
+  letter-spacing: -0.06em;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .section-layout h1 {
+  font-size: 52px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .section-layout p {
+  margin-top: 24px;
+  color: var(--on-dark-muted);
+  font-size: 26px;
+  line-height: 1.55;
+}
+
+/* 5. Code, terminal and code-adjacent blocks */
+
+.slide-canvas[data-theme='engineering-blueprint'] .code-block {
+  border: 1px solid var(--line-dark);
+  border-radius: 16px;
+  color: var(--on-dark);
+  background: var(--surface-dark);
+  box-shadow: none;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .code-block__caption {
+  padding: 12px 24px;
+  border-bottom-color: var(--line-dark);
+  color: var(--on-dark-muted);
+  font-size: 18px;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .code-block__caption strong {
+  color: var(--accent-on-dark);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .code-block__pre {
+  padding: 20px 0;
+  font-size: 22px;
+  line-height: 1.6;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .code-block__line {
+  min-height: 1.6em;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .code-block__line--highlighted {
+  background: rgb(96 165 250 / 14%);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .code-block__line--error {
+  background: rgb(185 28 28 / 24%);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .terminal-block,
+.slide-canvas[data-theme='engineering-blueprint'] .code-diff,
+.slide-canvas[data-theme='engineering-blueprint'] .config-block {
+  border: 1px solid var(--line-dark);
+  border-radius: 16px;
+  background: var(--surface-dark);
+  box-shadow: none;
+}
+
+/* 6. Diagrams: blueprint node legend and neutral chrome */
+
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram,
+.slide-canvas[data-theme='engineering-blueprint'] .sequence-diagram,
+.slide-canvas[data-theme='engineering-blueprint'] .cycle-diagram__figure {
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: #ffffff;
+  box-shadow: none;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram figcaption,
+.slide-canvas[data-theme='engineering-blueprint'] .sequence-diagram figcaption,
+.slide-canvas[data-theme='engineering-blueprint'] .cycle-diagram__figure figcaption {
+  padding: 14px 24px;
+  border-bottom-color: var(--line);
+  color: var(--ink);
+  background: #f8fafc;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .cycle-diagram__conclusion {
+  margin-top: 32px;
+  padding: 16px 24px;
+  border: 0;
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  color: var(--ink);
+  background: var(--surface-accent);
+  font-size: 22px;
+  line-height: 1.5;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__node > rect {
+  fill: var(--surface-accent);
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__node--client > rect,
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__node--database > rect,
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__node--cache > rect,
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__node--queue > rect {
+  fill: #f8fafc;
+  stroke: #94a3b8;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__node--external > rect {
+  fill: var(--surface-teal);
+  stroke: var(--teal);
+  stroke-dasharray: none;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram .architecture-diagram__node-icon {
+  stroke: var(--accent);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__node--client .architecture-diagram__node-icon,
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__node--database .architecture-diagram__node-icon,
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__node--cache .architecture-diagram__node-icon,
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__node--queue .architecture-diagram__node-icon {
+  stroke: var(--ink-muted);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__node--external .architecture-diagram__node-icon {
+  stroke: var(--teal);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__edge {
+  stroke: var(--accent);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__edge--success {
+  stroke: var(--success);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__edge--warning {
+  stroke: var(--warning);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__arrow {
+  fill: var(--accent);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram__edge-label {
+  fill: var(--ink-muted);
+  stroke: #ffffff;
+  font-family: var(--font-sans);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .sequence-diagram__message {
+  stroke: var(--accent);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .sequence-diagram__message--return {
+  stroke: var(--ink-muted);
+  stroke-dasharray: 7 5;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .sequence-diagram__participant {
+  fill: #f8fafc;
+  stroke: #94a3b8;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .sequence-diagram__participant--accent {
+  fill: var(--surface-accent);
+  stroke: var(--accent);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .sequence-diagram__participant--success {
+  fill: var(--surface-success);
+  stroke: var(--success);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .sequence-diagram__participant--warning {
+  fill: var(--surface-warning);
+  stroke: var(--warning);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .sequence-diagram__message-label {
+  fill: var(--ink);
+  stroke: #ffffff;
+  font-size: 18px;
+}
+
+/* Dark slides inside blueprint theme: dark runtime view panels */
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .architecture-diagram,
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .sequence-diagram,
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .cycle-diagram__figure {
+  border-color: var(--line-dark);
+  background: var(--surface-panel-dark);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .architecture-diagram figcaption,
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .sequence-diagram figcaption {
+  border-bottom-color: var(--line-dark);
+  color: var(--on-dark);
+  background: var(--surface-panel-dark);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .architecture-diagram__edge-label {
+  stroke: var(--surface-panel-dark);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .sequence-diagram__message-label {
+  stroke: var(--surface-panel-dark);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .architecture-diagram__node > rect,
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .architecture-diagram__node--client > rect,
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .architecture-diagram__node--database > rect,
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .architecture-diagram__node--cache > rect,
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .architecture-diagram__node--queue > rect {
+  fill: var(--surface-panel-dark);
+  stroke: var(--line-dark);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .architecture-diagram__node > rect {
+  fill: #172c4d;
+  stroke: var(--accent-on-dark);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .architecture-diagram__node--external > rect {
+  fill: #0e2d33;
+  stroke: #2dd4bf;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .architecture-diagram .architecture-diagram__node-icon {
+  stroke: var(--accent-on-dark);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .architecture-diagram__node--external .architecture-diagram__node-icon {
+  stroke: #2dd4bf;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide--dark .sequence-diagram__participant {
+  fill: var(--surface-panel-dark);
+  stroke: var(--line-dark);
+}
+
+/* 7. Opt-in blueprint building blocks for custom HTML / SVG diagrams */
+
+.slide-canvas[data-theme='engineering-blueprint'] .bp-icon {
+  display: flex;
+  width: 52px;
+  height: 52px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  color: var(--ink-muted);
+  background: #f1f5f9;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bp-icon svg {
+  width: 28px;
+  height: 28px;
+  stroke-width: 2;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bp-icon--accent {
+  color: var(--accent);
+  background: var(--surface-accent);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bp-icon--teal {
+  color: var(--teal);
+  background: var(--surface-teal);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bp-icon--warning {
+  color: var(--warning);
+  background: var(--surface-warning);
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bp-number {
+  color: var(--accent);
+  font-family: var(--font-code);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bp-svg-box {
+  fill: #f8fafc;
+  stroke: #94a3b8;
+  stroke-width: 2;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bp-svg-box--primary {
+  fill: #eef4ff;
+  stroke: #2563eb;
+  stroke-width: 2;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bp-svg-box--tool {
+  fill: #f0fdfa;
+  stroke: #0f766e;
+  stroke-width: 2;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bp-svg-box--risk {
+  fill: #fff7ed;
+  stroke: #b45309;
+  stroke-width: 2;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bp-svg-edge {
+  fill: none;
+  stroke: #64748b;
+  stroke-width: 2.5;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bp-svg-edge--return {
+  fill: none;
+  stroke: #64748b;
+  stroke-width: 2.5;
+  stroke-dasharray: 8 6;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bp-svg-text {
+  fill: #172033;
+  font-family: inherit;
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .bp-svg-subtext {
+  fill: #42526a;
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 400;
+}

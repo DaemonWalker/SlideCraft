@@ -1,24 +1,24 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import Slide from '../../../core/Slide.vue'
-import Stack from '../../../components/layout/Stack.vue'
-import Timeline from '../../../components/content/Timeline.vue'
-import { useI18n } from '../../../i18n'
+import Slide from '../../../../core/Slide.vue'
+import Stack from '../../../../components/layout/Stack.vue'
+import Timeline from '../../../../components/content/Timeline.vue'
+import { useSlideI18n } from '../../../../runtime/useSlideI18n'
 
-const { t, tm } = useI18n()
-const steps = computed(() => tm<{ meta: string; title: string; description: string }[]>('deck.slides.delivery.steps'))
+const { t, tm } = useSlideI18n()
+const steps = computed(() => tm<{ meta: string; title: string; description: string }[]>('steps'))
 </script>
 
 <template>
-  <Slide dark :eyebrow="t('deck.slides.delivery.eyebrow')" footer="SlideCraft" :footer-right="t('deck.slides.delivery.footerRight')">
+  <Slide dark :eyebrow="t('eyebrow')" footer="SlideCraft" :footer-right="t('footerRight')">
     <div class="delivery-title">
-      <h1>{{ t('deck.slides.delivery.heading') }}</h1>
-      <p>{{ t('deck.slides.delivery.subtitle') }}</p>
+      <h1>{{ t('heading') }}</h1>
+      <p>{{ t('subtitle') }}</p>
     </div>
     <Stack :gap="56">
       <Timeline :items="steps" />
       <div class="delivery-command">
-        <span>{{ t('deck.slides.delivery.commandLabel') }}</span>
+        <span>{{ t('commandLabel') }}</span>
         <code>npm run build:offline</code>
         <strong>dist/index.html</strong>
       </div>

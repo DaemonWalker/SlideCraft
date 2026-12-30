@@ -1,13 +1,18 @@
 <script setup lang="ts">
 import { Maximize2, X } from '@lucide/vue'
 import SlideViewport from './SlideViewport.vue'
-import type { SlideDefinition } from './types'
+import DeckSlide from '../runtime/DeckSlide.vue'
+import type { DeckDefinition, DeckTheme, SlideDefinition } from './types'
 import { useI18n } from '../i18n'
 
-defineProps<{
+withDefaults(defineProps<{
+  deck: DeckDefinition
   slide: SlideDefinition
   showControls?: boolean
-}>()
+  theme?: DeckTheme
+}>(), {
+  theme: 'default',
+})
 
 const emit = defineEmits<{
   fullscreen: []
@@ -19,8 +24,8 @@ const { t } = useI18n()
 
 <template>
   <main class="audience-shell" :aria-label="t('app.stageLabel')">
-    <SlideViewport>
-      <component :is="slide.component" :key="slide.id" />
+    <SlideViewport :theme="theme">
+      <DeckSlide :deck="deck" :slide="slide" />
     </SlideViewport>
     <div v-if="showControls" class="audience-controls">
       <span>{{ t('app.presenter.manualHint') }}</span>

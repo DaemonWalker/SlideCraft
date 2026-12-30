@@ -93,13 +93,13 @@ npm run dev
 
 ## 5. 尝试第一次修改
 
-1. 在 `app/src/decks/demo/slides/` 中选择一个示例页面。
-2. 修改页面结构时编辑对应 `.vue` 文件。
-3. 修改可见文案时，同时编辑 `app/src/i18n/index.ts` 中 `zh-CN`、`ja`、`en` 三份字典。
-4. 在浏览器中检查页面，并切换三种语言确认没有缺漏或溢出。
-5. 执行 `npm run build` 验证类型和构建。
+1. 在 `app/src/decks/demo/slides/<id>/` 中选择一个示例页面目录（如 `canvas/`）。
+2. 修改页面结构时编辑该目录的 `Slide.vue`。
+3. 修改可见文案或备注时编辑同目录 `index.ts` 中 `content` 下对应语言的对象（如 `'zh-CN'`、`ja`、`en`），不要再改 `app/src/i18n/index.ts`。
+4. 在浏览器中检查页面并切换语言，确认没有缺漏或溢出；非基础语言省略的字段会自动回退到课件 `defaultLocale`。
+5. 在 `app/` 执行 `npm run check` 和 `npm run build` 验证类型、内容与单文件构建。
 
-当前 `App.vue` 的页面标题、章节、时长和备注也按页面 `id` 从多语言字典读取，因此不要只修改 `decks/demo/index.ts` 中的对应字段。
+当前页面标题、章节、时长和备注都从各页 `content` 统一读取并注册到 `decks.<deck.id>`，不在 `decks/demo/index.ts` 中重复维护平铺字段。
 
 ## 下一步
 

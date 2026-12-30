@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import Slide from '../../../core/Slide.vue'
-import { RequestResponse } from '../../../components'
-import type { HttpRequest, HttpResponse } from '../../../components/content/RequestResponse.vue'
-import { useI18n } from '../../../i18n'
+import Slide from '../../../../core/Slide.vue'
+import { RequestResponse } from '../../../../components'
+import type { HttpRequest, HttpResponse } from '../../../../components/content/RequestResponse.vue'
+import { useSlideI18n } from '../../../../runtime/useSlideI18n'
 
-const { t } = useI18n()
+const { t } = useSlideI18n()
 const request = computed<HttpRequest>(() => ({
   method: 'POST',
   path: '/api/orders',
-  description: t('deck.slides.api-design.requestDescription'),
+  description: t('requestDescription'),
   headers: {
     'Content-Type': 'application/json',
     'X-Correlation-Id': 'req-8f42c1',
@@ -36,17 +36,17 @@ const response = computed<HttpResponse>(() => ({
 
 <template>
   <Slide
-    :eyebrow="t('deck.slides.api-design.eyebrow')"
-    :title="t('deck.slides.api-design.title')"
-    :subtitle="t('deck.slides.api-design.subtitle')"
-    :footer="t('deck.slides.api-design.footer')"
-    :duration="t('deck.slides.api-design.duration')"
+    :eyebrow="t('eyebrow')"
+    :title="t('title')"
+    :subtitle="t('subtitle')"
+    :footer="t('footer')"
+    :duration="t('duration')"
     content-align="start"
   >
     <RequestResponse
       :request="request"
       :response="response"
-      :caption="t('deck.slides.api-design.caption')"
+      :caption="t('caption')"
       request-label="Request"
       response-label="Response"
     />

@@ -3,8 +3,9 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ChevronLeft, ChevronRight, Clock3, Presentation, X } from '@lucide/vue'
 import LanguagePicker from '../components/LanguagePicker.vue'
 import SlideViewport from './SlideViewport.vue'
+import DeckSlide from '../runtime/DeckSlide.vue'
 import type { DeckDefinition, SlideDefinition } from './types'
-import { useI18n } from '../i18n'
+import { useDeckContent, useI18n } from '../i18n'
 
 const props = defineProps<{
   deck: DeckDefinition
@@ -23,9 +24,7 @@ const emit = defineEmits<{
 }>()
 
 const { locale, t } = useI18n()
-const slideTitle = (slide: SlideDefinition) => t(`deck.slides.${slide.id}.title`)
-const slideSection = (slide: SlideDefinition) => t(`deck.slides.${slide.id}.section`)
-const slideNotes = (slide: SlideDefinition) => t(`deck.slides.${slide.id}.notes`)
+const { deckT, slideTitle, slideSection, slideNotes } = useDeckContent(props.deck)
 
 const startedAt = Date.now()
 const now = ref(Date.now())
@@ -83,7 +82,7 @@ onUnmounted(() => {
         <Presentation :size="24" aria-hidden="true" />
         <div>
           <strong>{{ t('app.presenter.title') }}</strong>
-          <span>{{ t('deck.title') }}</span>
+          <span>{{ deckT('title') }}</span>
         </div>
       </div>
       <div class="presenter-header__actions">
@@ -124,8 +123,8 @@ onUnmounted(() => {
           <em>{{ slideSection(props.currentSlide) }}</em>
         </div>
         <div class="slide-stage">
-          <SlideViewport>
-            <component :is="props.currentSlide.component" :key="props.currentSlide.id" />
+          <SlideViewport :theme="props.deck.theme">
+            <DeckSlide :deck="props.deck" :slide="props.currentSlide" />
           </SlideViewport>
         </div>
       </section>
@@ -137,8 +136,8 @@ onUnmounted(() => {
             <strong v-if="props.nextSlide">{{ slideTitle(props.nextSlide) }}</strong>
           </div>
           <div class="next-slide__stage">
-            <SlideViewport v-if="props.nextSlide">
-              <component :is="props.nextSlide.component" :key="props.nextSlide.id" />
+            <SlideViewport v-if="props.nextSlide" :theme="props.deck.theme">
+              <DeckSlide v-if="props.nextSlide" :deck="props.deck" :slide="props.nextSlide" />
             </SlideViewport>
             <p v-else>{{ t('app.presenter.noNextSlide') }}</p>
           </div>

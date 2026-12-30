@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import Slide from '../../../core/Slide.vue'
-import { CodeBlock, CodeDiff, ConfigBlock, TerminalBlock, TwoColumn, Stack } from '../../../components'
-import type { DiffLine } from '../../../components/content/CodeDiff.vue'
-import type { ConfigEntry } from '../../../components/content/ConfigBlock.vue'
-import type { TerminalEntry } from '../../../components/content/TerminalBlock.vue'
-import { useI18n } from '../../../i18n'
+import Slide from '../../../../core/Slide.vue'
+import { CodeBlock, CodeDiff, ConfigBlock, TerminalBlock, TwoColumn, Stack } from '../../../../components'
+import type { DiffLine } from '../../../../components/content/CodeDiff.vue'
+import type { ConfigEntry } from '../../../../components/content/ConfigBlock.vue'
+import type { TerminalEntry } from '../../../../components/content/TerminalBlock.vue'
+import { useSlideI18n } from '../../../../runtime/useSlideI18n'
 
-const { t, tm } = useI18n()
+const { t, tm } = useSlideI18n()
 const code = `async function loadUser(id: string) {
   const response = await fetch(\`/api/users/\${id}\`)
   const user = await response.json()
@@ -27,16 +27,16 @@ const terminalEntries: TerminalEntry[] = [
   { command: 'npm test', output: '✓ 24 tests passed', status: 'success', exitCode: 0 },
   { command: 'npm run build:offline', output: '✓ built in 1.2s\n→ dist/index.html', status: 'success', exitCode: 0 },
 ]
-const configEntries = computed(() => tm<ConfigEntry[]>('deck.slides.developer-code.configEntries'))
+const configEntries = computed(() => tm<ConfigEntry[]>('configEntries'))
 </script>
 
 <template>
   <Slide
-    :eyebrow="t('deck.slides.developer-code.eyebrow')"
-    :title="t('deck.slides.developer-code.title')"
-    :subtitle="t('deck.slides.developer-code.subtitle')"
-    :footer="t('deck.slides.developer-code.footer')"
-    :duration="t('deck.slides.developer-code.duration')"
+    :eyebrow="t('eyebrow')"
+    :title="t('title')"
+    :subtitle="t('subtitle')"
+    :footer="t('footer')"
+    :duration="t('duration')"
     content-align="start"
   >
     <TwoColumn ratio="1.08fr 0.92fr" :gap="32" align="start">
@@ -56,7 +56,7 @@ const configEntries = computed(() => tm<ConfigEntry[]>('deck.slides.developer-co
       <template #right>
         <Stack :gap="22">
           <TerminalBlock :entries="terminalEntries" title="PowerShell" :show-exit-code="true" />
-          <ConfigBlock :entries="configEntries" format="env" :caption="t('deck.slides.developer-code.configCaption')" />
+          <ConfigBlock :entries="configEntries" format="env" :caption="t('configCaption')" />
         </Stack>
       </template>
     </TwoColumn>

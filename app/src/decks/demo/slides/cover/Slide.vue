@@ -1,25 +1,25 @@
 <script setup lang="ts">
-import Slide from '../../../core/Slide.vue'
-import TwoColumn from '../../../components/layout/TwoColumn.vue'
-import TagList from '../../../components/content/TagList.vue'
-import { useI18n } from '../../../i18n'
+import Slide from '../../../../core/Slide.vue'
+import TwoColumn from '../../../../components/layout/TwoColumn.vue'
+import TagList from '../../../../components/content/TagList.vue'
+import { useSlideI18n } from '../../../../runtime/useSlideI18n'
 
-const { t } = useI18n()
+const { t } = useSlideI18n()
 </script>
 
 <template>
-  <Slide dark :eyebrow="t('deck.slides.cover.eyebrow')" :footer="t('deck.slides.cover.footer')" footer-right="1920 × 1080">
+  <Slide dark :eyebrow="t('eyebrow')" :footer="t('footer')" footer-right="1920 × 1080">
     <TwoColumn ratio="1.2fr 0.8fr" :gap="80">
       <template #left>
         <div class="cover-copy">
-          <span class="cover-copy__badge">{{ t('deck.slides.cover.badge') }}</span>
-          <h1>{{ t('deck.slides.cover.headingBefore') }}<br /><span>{{ t('deck.slides.cover.headingAccent') }}</span></h1>
-          <p>{{ t('deck.slides.cover.description') }}</p>
+          <span class="cover-copy__badge">{{ t('badge') }}</span>
+          <h1>{{ t('headingBefore') }}<br /><span>{{ t('headingAccent') }}</span></h1>
+          <p>{{ t('description') }}</p>
           <TagList :items="['Vue 3', 'TypeScript', 'Single HTML']" />
         </div>
       </template>
       <template #right>
-        <div class="blueprint" :aria-label="t('deck.slides.cover.blueprintAlt')">
+        <div class="blueprint" :aria-label="t('blueprintAlt')">
           <div class="blueprint__top"><span></span><span></span><span></span></div>
           <div class="blueprint__title"></div>
           <div class="blueprint__subtitle"></div>

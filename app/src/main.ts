@@ -1,7 +1,12 @@
-import { createApp } from 'vue'
-import App from './App.vue'
-import ShowcaseApp from './showcase/ShowcaseApp.vue'
-import './styles/global.css'
+import { createSlideCraftApp } from './createSlideCraftApp'
+import { demoDeck } from './decks/demo'
+import { blueprintDeck } from './decks/blueprint'
 
-const root = import.meta.env.MODE === 'showcase' ? ShowcaseApp : App
-createApp(root).mount('#app')
+if (import.meta.env.MODE === 'showcase') {
+  createSlideCraftApp()
+} else {
+  const isBlueprintPreview = new URLSearchParams(window.location.search).get('deck') === 'blueprint'
+  createSlideCraftApp({
+    deck: isBlueprintPreview ? blueprintDeck : demoDeck,
+  })
+}

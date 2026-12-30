@@ -25,16 +25,23 @@ import { TwoColumn, Card, BulletList } from '../../../components'
 | `footer` | `string` | `''` | 页脚左侧文字 |
 | `footerRight` | `string` | `'SlideCraft'` | 默认页脚右侧文字 |
 | `dark` | `boolean` | `false` | 是否使用深色页面 |
-| `contentAlign` | `'start' \| 'center'` | `'center'` | 内容区垂直对齐方式 |
+| `contentAlign` | `'start' \| 'center'` | `'center'` | 内容区垂直对齐方式（默认主题下生效；蓝图 `density="auto"` 下传 `start` 会使其解析为 `regular`） |
+| `density` | `'auto' \| 'low' \| 'regular' \| 'full'` | `'auto'` | 页面密度与空间分配提示，在工程蓝图主题下控制成组居中或顶部对齐；默认主题忽略此布局提示 |
 
 Slots：
 
 - 默认插槽：页面主体。
 - `footer`：完整自定义页脚；提供该插槽后不再显示默认页脚内容。
 
+`density` 计算结果会输出到根元素的 `data-density` 属性（`low` / `regular` / `full`）。`auto` 按内容自然高度与内容区可用高度之比（阈值 78%）判断，且测量输入不随对齐方式改变。蓝图主题下页脚固定，结论条建议用 `<Callout>` 与主内容并列放置以跟随内容。完整规则见[工程蓝图主题](engineering-blueprint.md#3-页面密度-density-与空间分配)。
+
 ### SlideViewport
 
 测量可用空间、计算缩放比例并居中画布，仅提供默认插槽。通过 `defineExpose` 暴露 `scale` 和 `updateScale`，普通课件页面通常无需直接操作。
+
+| Prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `theme` | `DeckTheme`（`'default' \| 'engineering-blueprint'`） | `'default'` | 输出为画布 `.slide-canvas` 上的 `data-theme` 属性；演示外壳、演讲者视图和观众视图已自动传入 `deck.theme`，课件内一般无需手动指定 |
 
 ## 布局组件
 
@@ -239,7 +246,7 @@ Slots：由 `items` 动态决定，例如 `javascript`、`typescript`。
 | `title` | `string` | `''` | 可选卡片标题 |
 | `tone` | `'default' \| 'accent' \| 'warning' \| 'success'` | `'default'` | 视觉语义 |
 
-使用默认插槽放置卡片正文。
+使用默认插槽放置卡片正文。在[工程蓝图主题](engineering-blueprint.md)下卡片固定为白底、1px 中性描边、无阴影，仅用语义色表达 `tone`。
 
 ### Callout
 
@@ -248,7 +255,7 @@ Slots：由 `items` 动态决定，例如 `javascript`、`typescript`。
 | `title` | `string` | `''` | 可选提示标题 |
 | `tone` | `'accent' \| 'warning' \| 'success'` | `'accent'` | 提示语义 |
 
-使用默认插槽放置提示正文，适合结论、注意事项和风险提示。
+使用默认插槽放置提示正文，适合结论、注意事项和风险提示。在工程蓝图主题下，`Callout` 直接对应规范中的“结论条”：左侧 3px 标识线、`title` 作为 18px 短标签、正文使用主文字色并跟随主内容排列。
 
 ## 媒体与数据组件
 
@@ -481,7 +488,7 @@ interface HttpResponse {
 | `rows` | `string[][]` | 必填 | 按行组织的单元格文本 |
 | `caption` | `string` | `''` | 表格标题 |
 
-单元格按纯文本渲染，每行应与表头列数一致。
+单元格按纯文本渲染，每行应与表头列数一致。在默认主题下首列为主蓝等宽字；在工程蓝图主题下首列改为主文字加粗，表头为中性浅底，正文不小于 20px 由使用方控制内容长度。
 
 ## 图形组件
 

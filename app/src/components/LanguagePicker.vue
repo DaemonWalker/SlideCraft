@@ -148,6 +148,7 @@ onUnmounted(() => {
             'language-picker__option--active': index === activeIndex,
             'language-picker__option--selected': item === locale,
           }"
+          :data-locale="item"
           role="option"
           :aria-selected="item === locale"
           @mousedown.prevent

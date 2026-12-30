@@ -12,6 +12,7 @@ import {
   X,
 } from '@lucide/vue'
 import SlideViewport from './core/SlideViewport.vue'
+import DeckSlide from './runtime/DeckSlide.vue'
 import AudienceView from './core/AudienceView.vue'
 import PresenterView from './core/PresenterView.vue'
 import LanguagePicker from './components/LanguagePicker.vue'
@@ -27,19 +28,24 @@ import {
   requestScreenDetails,
 } from './core/presenter'
 import type { PresenterFailure, PresenterMessage } from './core/presenter'
-import { demoDeck } from './decks/demo'
-import { useI18n } from './i18n'
-import type { Locale } from './i18n'
-import type { SlideDefinition } from './core/types'
+import { useDeckContent, useI18n } from './i18n'
+import type { DeckDefinition, SlideDefinition } from './core/types'
 
 type Overlay = 'overview' | 'notes' | 'help' | null
 type AppRole = 'normal' | 'presenter' | 'audience'
 
+const props = defineProps<{
+  deck: DeckDefinition
+}>()
+
 const { locale, locales, t, setLocale } = useI18n()
-const slideTitle = (slide: SlideDefinition) => t(`deck.slides.${slide.id}.title`)
-const slideSection = (slide: SlideDefinition) => t(`deck.slides.${slide.id}.section`)
-const slideDuration = (slide: SlideDefinition) => t(`deck.slides.${slide.id}.duration`)
-const slideNotes = (slide: SlideDefinition) => t(`deck.slides.${slide.id}.notes`)
+const {
+  deckT,
+  slideTitle,
+  slideSection,
+  slideDuration,
+  slideNotes,
+} = useDeckContent(props.deck)
 
 const {
   currentIndex,
@@ -51,8 +57,8 @@ const {
   next,
   previous,
   updateLocation,
-} = useDeck(demoDeck, {
-  getDeckTitle: () => t('deck.title'),
+} = useDeck(props.deck, {
+  getDeckTitle: () => deckT('title'),
   getSlideTitle: slideTitle,
 })
 
@@ -62,7 +68,7 @@ const sessionId = ref<string | null>(initialPresenterSession)
 const presenterAvailable = canUsePresenter()
 const presenterStarting = ref(false)
 const audienceConnected = ref(false)
-const nextSlide = computed(() => demoDeck.slides[currentIndex.value + 1])
+const nextSlide = computed(() => props.deck.slides[currentIndex.value + 1])
 const overlay = ref<Overlay>(null)
 const dialog = ref<HTMLDialogElement>()
 const isFullscreen = ref(false)
@@ -138,7 +144,7 @@ const handleAudienceMessage = (event: MessageEvent) => {
     if (
       Number.isInteger(message.slideIndex)
       && message.slideIndex >= 0
-      && message.slideIndex < demoDeck.slides.length
+      && message.slideIndex < props.deck.slides.length
     ) {
       goTo(message.slideIndex)
     }
@@ -395,7 +401,7 @@ const onKeydown = (event: KeyboardEvent) => {
       break
     case 'End':
       event.preventDefault()
-      goTo(demoDeck.slides.length - 1)
+      goTo(props.deck.slides.length - 1)
       break
     case 'F':
     case 'f':
@@ -474,14 +480,16 @@ onUnmounted(() => {
 <template>
   <AudienceView
     v-if="role === 'audience'"
+    :deck="deck"
     :slide="currentSlide"
+    :theme="deck.theme"
     :show-controls="presenterManual && !isFullscreen"
     @fullscreen="toggleFullscreen"
     @exit="endAudienceSession"
   />
   <PresenterView
     v-else-if="role === 'presenter'"
-    :deck="demoDeck"
+    :deck="deck"
     :current-index="currentIndex"
     :current-slide="currentSlide"
     :next-slide="nextSlide"
@@ -533,8 +541,8 @@ onUnmounted(() => {
       @touchstart.passive="onTouchStart"
       @touchend.passive="onTouchEnd"
     >
-      <SlideViewport>
-        <component :is="currentSlide.component" :key="currentSlide.id" />
+      <SlideViewport :theme="deck.theme">
+        <DeckSlide :deck="deck" :slide="currentSlide" />
       </SlideViewport>
     </main>
 
@@ -548,7 +556,7 @@ onUnmounted(() => {
         <button class="nav-button" type="button" :aria-label="t('app.previous')" :title="`${t('app.previous')}（←）`" :disabled="!canGoPrevious" @click="previous">
           <ChevronLeft :size="23" />
         </button>
-        <span class="slide-counter"><strong>{{ currentIndex + 1 }}</strong><span>/</span>{{ demoDeck.slides.length }}</span>
+        <span class="slide-counter"><strong>{{ currentIndex + 1 }}</strong><span>/</span>{{ deck.slides.length }}</span>
         <button class="nav-button nav-button--primary" type="button" :aria-label="t('app.next')" :title="`${t('app.next')}（→ / Space）`" :disabled="!canGoNext" @click="next">
           <ChevronRight :size="23" />
         </button>
@@ -568,7 +576,7 @@ onUnmounted(() => {
       <section class="dialog-panel" role="document">
         <header class="dialog-header">
           <div>
-            <span class="dialog-header__kicker">{{ t('deck.title') }}</span>
+            <span class="dialog-header__kicker">{{ deckT('title') }}</span>
             <h2>{{ overlayTitle }}</h2>
           </div>
           <button class="dialog-close" type="button" :aria-label="t('app.close')" @click="closeOverlay"><X :size="23" /></button>
@@ -576,7 +584,7 @@ onUnmounted(() => {
 
         <div v-if="overlay === 'overview'" class="overview-grid">
           <button
-            v-for="(slide, index) in demoDeck.slides"
+            v-for="(slide, index) in deck.slides"
             :key="slide.id"
             class="overview-item"
             :class="{ 'overview-item--active': index === currentIndex }"

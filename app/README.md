@@ -13,7 +13,7 @@
 - 全屏时隐藏工具栏、底部导航和进度条。
 - 30 个布局与内容组件，以及 9 页示例课件。
 - GitHub Pages 组件展示站，提供搜索、真实预览、API、示例代码和三语言切换。
-- 中文、日文、英文切换，覆盖工具栏、课件正文、总览、讲师备注和浏览器标题。
+- 中文、日文、英文切换，覆盖工具栏、课件正文、总览、讲师备注和浏览器标题；课件通过 `defaultLocale` 回退和可选 `locales` 支持单语言或部分翻译。
 - 自动保存语言选择，下次打开时恢复。
 - CSS、JavaScript、本地图片和下载附件全部内嵌的单文件构建。
 
@@ -33,8 +33,16 @@ npm run dev -- --port 7200
 生成单文件离线版：
 
 ```bash
+npm run check
 npm run build:offline
 ```
+
+常用检查命令：
+
+- `npm run typecheck`：`vue-tsc --noEmit`。
+- `npm run check:content`：默认检查 `src/decks/demo/index.ts`；用 `npm run check:content -- --entry src/decks/my-course/index.ts` 检查指定课件，也可重复多个 `--entry`。
+- `npm test`：运行 `tests/content-check.test.mjs`（`node --test`），覆盖单语言/固定英文通过、缺语言不误报、缺基础字段非零失败、部分翻译回退与包装器外报错、重复/含点/空 ID 失败。
+- `npm run check`：类型检查＋demo 和 blueprint 两套示例的 `check:content`。
 
 交付文件：
 
@@ -57,116 +65,108 @@ Pages 构建同样输出 `dist/index.html`，但根组件切换为 `src/showcase
 
 ```text
 src/
-├─ core/                 # Slide、SlideViewport、翻页、演讲者模式、同步协议和类型
+├─ core/                 # Slide、SlideViewport、翻页、演讲者模式、types 与 defineDeck/defineSlide
+├─ runtime/              # DeckSlide 统一包装器、useSlideI18n 与页面上下文
 ├─ components/
 │  ├─ layout/            # TwoColumn、Grid、Stack
 │  ├─ content/           # 列表、卡片、代码、图片、表格、流程等
-│  ├─ LanguagePicker.vue # 自定义语言菜单与键盘交互
+│  ├─ LanguagePicker.vue # 自定义语言菜单与键盘交互（选项带 data-locale）
 │  └─ index.ts           # 统一组件出口
 ├─ decks/
-│  └─ demo/              # 示例课件
-│     ├─ index.ts        # 页面注册
-│     └─ slides/         # 每页一个 Vue 组件
-├─ i18n/index.ts         # 中日英字典、语言状态和翻译函数
+│  └─ demo/              # 示例课件（blueprint 结构相同）
+│     ├─ index.ts        # defineDeck：id、defaultLocale、locales、theme、messages、slides
+│     ├─ messages.ts     # 课件级多语言 title / subtitle
+│     └─ slides/<id>/    # 每页一个目录：Slide.vue + index.ts（defineSlide 的 content）
+├─ i18n/index.ts         # 框架字典（app、showcase）、decks 注册表、语言状态与 useDeckContent
 ├─ styles/global.css     # 主题变量、字体与语言排版
-└─ App.vue               # 演示工具栏、导航和弹层
+├─ index.ts              # 公共 API 汇总导出
+├─ createSlideCraftApp.ts # 注册课件字典、加载样式并挂载课件外壳或 showcase 展示站
+├─ main.ts               # 组装层：选择 demo／blueprint 或 showcase
+└─ App.vue               # 演示工具栏、导航和弹层（只接收 deck prop）
+scripts/                 # check:content 核心模块与 CLI（不进运行时 HTML）
+tests/                   # node:test 内容与回退自动化测试
 ```
 
 ## 多语言
 
-工具栏右上角可以切换中文、日文和英文，默认使用中文。`LanguagePicker.vue` 提供样式统一的自定义选项列表，支持鼠标、方向键、Home、End、Enter、Esc 和点击外部关闭。选择保存在当前浏览器的 `localStorage` 中，键名为 `slidecraft-locale`；清除浏览器数据后会恢复中文，`http://` 与 `file://` 的存储区域可能相互独立。
+工具栏右上角可以切换中文、日文和英文，默认使用中文。`LanguagePicker.vue` 支持鼠标、方向键、Home、End、Enter、Esc 和点击外部关闭。选择保存在当前浏览器的 `localStorage` 中（键名 `slidecraft-locale`），并同步更新 `<html lang>`；存储受限时当次切换仍有效。
 
-所有文案集中在 `src/i18n/index.ts`，结构分为：
+- 框架界面文案在 `src/i18n/index.ts` 的 `app` 命名空间（展示站为 `showcase`），使用 `useI18n()` 的 `t`/`tm`，缺失回退 `zh-CN`。
+- 课件内容写在各页 `index.ts` 的 `content` 和课件 `messages.ts` 中，启动时由 `createSlideCraftApp` 注册到响应式字典的 `decks.<deck.id>` 下。页面组件使用 `useSlideI18n()` 的 `t`/`tm`（路径相对本页 `content`），按当前语言 → 课件 `defaultLocale` 回退。
+- 非基础语言缺少某些字段时自动回退 `defaultLocale`；课件可以只提供 `zh-CN`，也可以保留固定英文文案，不会被 `check:content` 判错。
 
-- `app`：工具栏、总览、备注、快捷键及无障碍标签。
-- `deck`：课件标题、副标题，以及各页的标题、章节、时长、正文和讲师备注。
-- `deck.slides.<页面 id>`：与 `src/decks/demo/index.ts` 中的页面 `id` 一一对应。
-
-组件中使用 `useI18n()`：
+页面内示例：
 
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue'
-import { BulletList } from '../../../components'
-import { useI18n } from '../../../i18n'
+import { BulletList } from '../../../../components'
+import { useSlideI18n } from '../../../../runtime/useSlideI18n'
 
-const { t, tm } = useI18n()
-const bullets = computed(() => tm<string[]>('deck.slides.canvas.bullets'))
+const { t, tm } = useSlideI18n()
+const bullets = computed(() => tm<string[]>('bullets'))
 </script>
 
 <template>
-  <h2>{{ t('deck.slides.canvas.title') }}</h2>
+  <h2>{{ t('title') }}</h2>
   <BulletList :items="bullets" />
 </template>
 ```
 
-`t()` 用于字符串并支持 `{参数}` 替换；`tm()` 用于数组或对象，在 `script setup` 中应包在 `computed()` 内，确保切换语言后同步更新。语言状态还可通过 `locale` 和 `setLocale()` 读取与设置。
-
-新增语言时，在 `locales` 中加入语言代码，复制并翻译一份完整字典，将其加入 `messages`，再在 `App.vue` 的语言选择器中增加对应选项。
+`t()` 用于字符串并支持 `{参数}` 替换；`tm()` 用于数组或对象，在 `script setup` 中应包在 `computed()` 内。`useSlideI18n()` 只能在 `DeckSlide` 包装的页面内使用（普通、演讲者、观众视图均已自动包装），包装器外调用会抛错。
 
 ## 制作一套新课件
 
-### 1. 复制示例目录
+### 1. 按页创建目录
 
-复制 `src/decks/demo`，例如命名为 `src/decks/my-course`。
+复制 `src/decks/demo` 结构为 `src/decks/my-course`，每页建立 `slides/<id>/Slide.vue` 与 `slides/<id>/index.ts`。
 
-### 2. 编写页面
-
-```vue
-<script setup lang="ts">
-import Slide from '../../../core/Slide.vue'
-import {
-  TwoColumn,
-  BulletList,
-  ImageFigure,
-} from '../../../components'
-import flowImage from '../../../assets/flow.svg'
-</script>
-
-<template>
-  <Slide
-    eyebrow="01 · 核心流程"
-    title="订单查询 API"
-    subtitle="从接收请求到返回响应"
-    footer="业务开发培训"
-  >
-    <TwoColumn ratio="1.2fr 0.8fr">
-      <template #left>
-        <BulletList :items="['接收请求', '查询数据', '组装响应']" />
-      </template>
-      <template #right>
-        <ImageFigure :src="flowImage" alt="订单查询流程" />
-      </template>
-    </TwoColumn>
-  </Slide>
-</template>
-```
-
-### 3. 注册页面
-
-在课件的 `index.ts` 中注册：
+### 2. 定义页面内容 `slides/order-api/index.ts`
 
 ```ts
-import type { DeckDefinition } from '../../core/types'
-import OrderApiSlide from './slides/OrderApiSlide.vue'
+import { defineSlide } from '../../../../core/define'
+import SlideComponent from './Slide.vue'
 
-export const myCourse: DeckDefinition = {
-  title: '业务开发培训',
-  subtitle: '订单查询 API',
-  slides: [
-    {
-      id: 'order-api',
+export default defineSlide({
+  id: 'order-api',
+  component: SlideComponent,
+  content: {
+    'zh-CN': {
       title: '订单查询 API',
       section: '核心流程',
       duration: '5 分钟',
-      component: OrderApiSlide,
-      notes: '这里填写当前页的讲师备注。',
+      notes: '介绍订单查询的请求与响应。',
+      eyebrow: '01 · 核心流程',
+      subtitle: '从接收请求到返回响应',
+      bullets: ['接收请求', '查询数据', '组装响应'],
     },
-  ],
-}
+  },
+})
 ```
 
-然后在 `src/App.vue` 中把 `demoDeck` 替换为新的课件定义。
+`Slide.vue` 中用 `<Slide :title="t('title')" :subtitle="t('subtitle')" :eyebrow="t('eyebrow')">` 和 `computed(() => tm<string[]>('bullets'))` 组合 `TwoColumn`、`BulletList` 等组件。
+
+### 3. 注册课件 `index.ts` 与 `messages.ts`
+
+```ts
+// messages.ts
+export default { 'zh-CN': { title: '业务开发培训', subtitle: '订单查询 API' } }
+
+// index.ts
+import { defineDeck } from '../../core/define'
+import orderApi from './slides/order-api'
+import messages from './messages'
+
+export const myCourse = defineDeck({
+  id: 'my-course',
+  defaultLocale: 'zh-CN',
+  locales: ['zh-CN'],
+  messages,
+  slides: [orderApi],
+})
+```
+
+然后在 `src/main.ts` 组装层中导入你的课件，并调用 `createSlideCraftApp({ deck: myCourse })` 替换默认示例（无需也不应修改 `App.vue`）。
 
 ## 组件目录
 

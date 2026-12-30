@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUpdated, ref } from 'vue'
+import { nextTick, onMounted, onUnmounted, onUpdated, ref, watch } from 'vue'
+import type { SlideDensity } from './types'
 
 const props = withDefaults(defineProps<{
   title?: string
@@ -10,6 +11,7 @@ const props = withDefaults(defineProps<{
   footerRight?: string
   dark?: boolean
   contentAlign?: 'start' | 'center'
+  density?: SlideDensity
 }>(), {
   title: '',
   subtitle: '',
@@ -19,10 +21,44 @@ const props = withDefaults(defineProps<{
   footerRight: 'SlideCraft',
   dark: false,
   contentAlign: 'center',
+  density: 'auto',
 })
 
 const slide = ref<HTMLElement>()
+const content = ref<HTMLElement>()
 const hasOverflow = ref(false)
+const resolvedDensity = ref<'low' | 'regular' | 'full'>('regular')
+let densityObserver: ResizeObserver | undefined
+
+const updateDensity = () => {
+  if (props.density !== 'auto') {
+    resolvedDensity.value = props.density
+    return
+  }
+  if (props.contentAlign === 'start') {
+    resolvedDensity.value = 'regular'
+    return
+  }
+
+  const el = content.value
+  if (!el) return
+  const styles = getComputedStyle(el)
+  const paddingY = (Number.parseFloat(styles.paddingTop) || 0)
+    + (Number.parseFloat(styles.paddingBottom) || 0)
+  const available = el.clientHeight - paddingY
+  if (available <= 0) return
+
+  const children = Array.from(el.children) as HTMLElement[]
+  if (!children.length) {
+    resolvedDensity.value = 'low'
+    return
+  }
+  const rowGap = Number.parseFloat(styles.rowGap || '0') || 0
+  const contentHeight = children.reduce((sum, child) => sum + child.offsetHeight, 0)
+    + rowGap * Math.max(0, children.length - 1)
+
+  resolvedDensity.value = contentHeight <= available * 0.78 ? 'low' : 'regular'
+}
 
 const checkOverflow = async () => {
   await nextTick()
@@ -35,8 +71,21 @@ const checkOverflow = async () => {
   }
 }
 
-onMounted(checkOverflow)
-onUpdated(checkOverflow)
+onMounted(() => {
+  updateDensity()
+  void checkOverflow()
+  if (typeof ResizeObserver !== 'undefined') {
+    densityObserver = new ResizeObserver(() => updateDensity())
+    if (slide.value) densityObserver.observe(slide.value)
+    if (content.value) densityObserver.observe(content.value)
+  }
+})
+onUpdated(() => {
+  updateDensity()
+  void checkOverflow()
+})
+onUnmounted(() => densityObserver?.disconnect())
+watch(() => [props.density, props.contentAlign], updateDensity)
 defineExpose({ checkOverflow })
 </script>
 
@@ -45,6 +94,7 @@ defineExpose({ checkOverflow })
     ref="slide"
     class="slide"
     :class="{ 'slide--dark': dark, 'slide--cover': !title }"
+    :data-density="resolvedDensity"
     :data-overflow="hasOverflow || undefined"
   >
     <div v-if="eyebrow || duration" class="slide__topline">
@@ -57,7 +107,7 @@ defineExpose({ checkOverflow })
       <p v-if="subtitle" class="slide__subtitle">{{ subtitle }}</p>
     </header>
 
-    <div class="slide__content" :class="`slide__content--${contentAlign}`">
+    <div ref="content" class="slide__content" :class="`slide__content--${contentAlign}`">
       <slot />
     </div>
 

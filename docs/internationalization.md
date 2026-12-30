@@ -1,112 +1,109 @@
 # 多语言
 
-多语言实现位于 `app/src/i18n/index.ts`，当前支持：
+多语言状态与框架字典位于 `app/src/i18n/index.ts`，课件多语言内容位于各课件的 `messages.ts` 和 `slides/<id>/index.ts`。框架当前支持三种语言代码（`Locale` 定义在 `app/src/core/types.ts`）：
 
-| 语言代码 | 语言 |
-| --- | --- |
-| `zh-CN` | 中文，默认及缺失文案的回退语言 |
-| `ja` | 日文 |
-| `en` | 英文 |
+| 语言代码 | 语言 | 框架界面 `app.*` 默认回退 | 课件内容默认回退 |
+| --- | --- | --- | --- |
+| `zh-CN` | 中文 | 是（固定回退到 `zh-CN`） | 仅当课件 `defaultLocale` 为 `'zh-CN'`（默认值）时 |
+| `ja` | 日文 | 当前语言有 `app.*` 时直接用日文 | 当前语言页面字段 → 课件 `defaultLocale` |
+| `en` | 英文 | 当前语言有 `app.*` 时直接用英文 | 当前语言页面字段 → 课件 `defaultLocale` |
 
-语言状态是模块级共享响应式状态，界面、课件正文、总览、讲师备注和浏览器标题会随语言切换更新。
+语言状态是模块级共享响应式 `ref`，界面、课件正文、总览、讲师备注、演讲者视图和浏览器标题会随语言切换更新。消息容器使用 Vue `reactive`，运行时注册的课件字典同样具有响应式。
 
-## 字典结构
+## 1. 框架字典与课件字典的边界
 
-每份字典分为三大命名空间。课件和界面字典位于 `index.ts`，组件展示站字典独立维护在 `showcase.ts`，并合并到 `showcase` 命名空间：
+`app/src/i18n/index.ts` **只保留框架字典**：
 
 ```text
-showcase
-├─ 展示站界面、组件分类和用途说明
-├─ components.<组件 id>
-└─ examples（真实示例的文案与结构化数据）
-
-app
-├─ 工具栏、导航和弹层
-├─ 无障碍标签与提示
-└─ 快捷键说明
-
-deck
-├─ title
-├─ subtitle
-└─ slides
-   └─ <页面 id>
-      ├─ title / section / duration / notes
-      └─ 页面自己的标题、正文、数组和对象
+app        # 工具栏、导航、弹层、备注空态、演讲者界面、快捷键与无障碍标签
+showcase   # 组件展示站字典（来自 ./showcase.ts）
+decks      # 运行时课件注册根（启动时由 registerDeckMessages 填充，不在源码中硬编码课件）
 ```
 
-`deck.slides` 下的键必须与课件注册表中的 `SlideDefinition.id` 一致。新增、删除或重命名页面时，应同步修改 `zh-CN`、`ja`、`en` 三份字典。
+框架源码中没有顶层 `deck` 或 `blueprintDeck` 字典，也不 import `decks/*`。每个应用实例加载一套课件，`createSlideCraftApp({ deck })` 在挂载前调用 `registerDeckMessages(deck)`，将课件内容注册到：
 
-当前只有一组 `deck`，与 `App.vue` 中启用的一套课件对应。替换课件时通常直接替换这组字典；若要同时保留并动态切换多套课件，需要扩展命名空间和取词逻辑。
+```text
+decks.<deck.id>
+├─ title / subtitle / ...     # 来自 deck.messages[locale]
+└─ slides.<slide.id>          # 来自 slide.content[locale]
+   ├─ title / section / duration? / notes?
+   └─ 页面自己的正文、数组、对象字段
+```
 
-## 在组件中读取文案
+一次应用只加载一套课件；`?deck=blueprint` 的选择只发生在组装入口 `app/src/main.ts`。
+
+## 2. 课件语言策略：`defaultLocale` 与 `locales`
+
+课件通过 `defineDeck` 声明语言策略（类型 `Locale` 为 `'zh-CN' | 'ja' | 'en'`）：
+
+- `defaultLocale`：可选，默认 `'zh-CN'`。它是课件内容（包括页面 `content` 和课件级 `messages`）的**唯一回退语言**。例如 `defaultLocale: 'en'` 时，日文缺字段回退到英文，不会先回退中文。
+- `locales`：可选，本课件启用并计划巡检的语言数组。提供时必须包含 `defaultLocale`，元素必须属于支持的 `Locale`。
+- `locales` 省略时，有效语言列表为 `[defaultLocale]`（运行时可用 `getDeckLocales(deck)` 获取，`getDeckDefaultLocale(deck)` 获取基础语言）。
+- **允许单语言课件**：只写 `locales: ['zh-CN']`（甚至省略 `locales`）并只提供 `'zh-CN'` 内容是合法的。
+- **允许固定文案**：页面里写死中文、英文、命令或术语，或不同语言下正文不变，都是合法的。
+- **允许非基础语言只翻译部分字段**：例如 `en` 只给 `title`、`section`，不翻译 `bullets`；切到 `en` 时标题用英文、`bullets` 回退到 `defaultLocale`。不同语言 `content` 的键集合不需要一致。
+
+## 3. 页面内取词：`useSlideI18n()`
+
+位于 `app/src/runtime/useSlideI18n.ts`（也可从 `app/src/index.ts` 导入），返回 `{ t, tm }`：
 
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useI18n } from '../../../i18n'
+import { useSlideI18n } from '../../../../runtime/useSlideI18n'
 
-const { locale, locales, t, tm, setLocale } = useI18n()
-const bullets = computed(() => tm<string[]>('deck.slides.canvas.bullets'))
+const { t, tm } = useSlideI18n()
+const bullets = computed(() => tm<string[]>('bullets'))
 </script>
 
 <template>
-  <h2>{{ t('deck.slides.canvas.title') }}</h2>
-  <p>{{ t('app.page', { index: 1 }) }}</p>
+  <h2>{{ t('title') }}</h2>
+  <p>{{ t('greeting', { name: 'Ada' }) }}</p>
+  <p v-for="item in bullets" :key="item">{{ item }}</p>
 </template>
 ```
 
 ### `t(path, params?)`
 
-用于读取字符串。支持 `{参数}` 替换：
-
-```ts
-t('app.page', { index: 2 })
-```
-
-若结果不是字符串，则返回传入的路径。路径在当前语言中不存在时会先尝试中文。
+- `path` 相对于当前页面本地化 `content`：例如 `t('title')` 读取本页 `content[lang].title`，`t('flow.title')` 读取嵌套字段。不要拼 `deck.slides.<id>.` 或 `blueprintDeck.` 前缀。
+- 读取顺序：`当前 locale 的页面字段` → `当前课件 defaultLocale 的页面字段`。
+- 如果两处都不是字符串：返回明确失败标记（传入的 `path`）并在开发模式下输出 `[SlideCraft]` 警告；**绝不会写死回退 `'zh-CN'`**，正常情况下也不会出现原始路径字符串。
+- `params` 支持 `{参数}` 替换。
 
 ### `tm<T>(path)`
 
-用于读取数组或对象，泛型 `T` 是调用方提供的类型断言，不会在运行时校验字典结构。在 `script setup` 中应包装为 `computed()`：
+- 用于读取数组或对象，读取顺序同样是当前 `locale` → `defaultLocale`。
+- 在 `script setup` 中通过 `computed(() => tm<T>('bullets'))` 使用，泛型 `T` 为调用方类型断言；切语言后计算属性会重新求值。
 
-```ts
-const steps = computed(() => tm<{ title: string; description: string }[]>(
-  'deck.slides.delivery.steps',
-))
-```
+### 作用域约束与三条渲染路径
 
-### `locale`、`locales` 和 `setLocale()`
+`useSlideI18n` 通过 Vue `provide/inject` 获取当前 `deck.id`、`slide.id` 和 `defaultLocale`，提供者是统一包装器 `app/src/runtime/DeckSlide.vue`（props `{ deck, slide }`）。框架的普通演示、演讲者当前页、演讲者下一页预览和观众视图都使用 `<SlideViewport><DeckSlide ... /></SlideViewport>` 路径。在包装器之外（或未包装的普通组件 `setup` 中）调用 `useSlideI18n()` 会直接抛出带 `DeckSlide` 说明的错误。
 
-- `locale`：当前语言的响应式 `ref`。
-- `locales`：支持的语言代码常量数组。
-- `setLocale(value)`：设置语言，参数类型为 `Locale`。
+## 4. 外壳元数据与框架界面取词
 
-## 语言持久化
+- 课件级标题、页面标题、章节、时长和备注统一由 `i18n/index.ts` 的 `useDeckContent(deck)` 读取，回退顺序为当前 `locale` → `defaultLocale`。它返回 `{ deckT, slideTitle, slideSection, slideDuration, slideNotes }`，供 `App.vue`、`PresenterView.vue` 和 `useDeck` 的标题回调使用，因此底部导航、总览、备注弹层、演讲者页眉和 `document.title` 来源完全一致。可选的 `duration`/`notes` 在两种语言都缺失时返回空字符串，不显示原始路径。
+- 框架工具栏、按钮、弹层标题和无障碍标签使用 `useI18n()` 的 `t('app.*')`，回退规则仍是 `当前 locale` → `'zh-CN'`（框架界面始终按三语言维护完整）。页面里如需引用框架按钮文案，也用 `useI18n()` 而不是 `useSlideI18n()`。
+- `useI18n()` 继续返回 `{ locale, locales, t, tm, setLocale }`：`locale` 为当前语言响应式 ref，`locales` 为框架支持语言常量数组，`setLocale(value)` 设置语言。框架的 `t`/`tm` 仍使用 `当前 locale → zh-CN` 回退。
 
-语言选择保存在 `localStorage` 的 `slidecraft-locale` 键中，同时更新 `<html lang>`。
+注意：框架界面语言选择器（`LanguagePicker`）始终列出框架支持的三种界面语言（选项带 `data-locale`）。即使课件 `locales` 只声明 `['zh-CN']`，用户仍可切换界面语言；此时框架按钮切到对应界面语言，课件正文和元数据回退到 `defaultLocale`（例如中文）。后续 QA 语言巡检只遍历 `deck.locales ?? [deck.defaultLocale]`。
 
-- 首次打开或保存值无效时使用 `zh-CN`。
-- 存储被禁用或不可用时，语言切换仍有效，但刷新后不一定保留。
+## 5. 语言持久化
+
+语言选择保存在 `localStorage` 的 `slidecraft-locale` 键中，同时更新 `<html lang>`，行为未改变：
+
+- 首次打开或保存值无效（不在 `zh-CN`/`ja`/`en` 中）时使用 `zh-CN`（框架界面的初始语言；课件正文仍按当前语言和 `defaultLocale` 解析）。
+- 每次语言变化都会写入 `localStorage` 并更新 `<html lang>`。
+- 存储被禁用或不可用时（如部分 `file://` 受限策略），语言切换仍有效，但刷新后不一定保留；读写存储均有异常捕获。
 - `http://` 与 `file://` 可能使用不同的存储区域。
+- SSR（如 `check:content` 的 Vite `ssrLoadModule`）下没有 `window`/`document` 时，初始化和监听回调会自动跳过 DOM 与存储访问，因此可直接在 Node 中加载页面模块。
 
-## 新增语言
+## 6. 维护检查清单
 
-以新增 `ko` 为例：
+- 基础语言 `messages[defaultLocale].title` 存在且为字符串。
+- 每页基础语言 `content[defaultLocale]` 有字符串 `title` 和 `section`；`duration`/`notes` 可省略。
+- 字符串用 `useSlideI18n().t`（或框架界面用 `useI18n().t`）；数组和对象用 `computed(() => tm<T>(...))`。
+- 图片 `alt`、无障碍标签和讲师备注按需翻译；非基础语言缺字段允许回退，不必机械补齐所有键。
+- 长文本在启用的各语言下切换后无内容溢出。
+- 在 `app/` 运行 `npm run check:content -- --entry <课件入口>` 与 `npm run build` 验证。
 
-1. 在 `locales` 数组中加入 `'ko'`，`Locale` 类型会自动更新。
-2. 在 `index.ts` 中复制一份完整字典并翻译为韩文，例如 `const ko: MessageTree = { ... }`；同时在 `showcase.ts` 的 `showcaseMessages` 中补齐 `ko` 展示站字典并合并到 `showcase` 命名空间。
-3. 将 `ko` 加入 `messages`：`{ 'zh-CN': zhCN, ja, en, ko }`。
-4. 在 `app/src/components/LanguagePicker.vue` 的 `labels` 中加入 `ko: '한국어'`。
-5. 如有字体或标题排版差异，在 `app/src/styles/global.css` 中增加 `html[lang='ko']` 规则。
-6. 检查所有页面、总览、备注、图片预览和浏览器标题，并运行 `npm run build`。
-
-不要只添加语言代码或部分字典：缺失字符串虽会回退中文，但数组和对象依赖完整的数据结构，部分翻译会造成语言混杂。
-
-## 维护检查清单
-
-- 所有面向用户的文案均进入字典，固定命令、数值和专有名词除外。
-- 三份现有语言的键和数据结构一致。
-- `t()` 不用于读取数组或对象，`tm()` 不用于替代普通字符串。
-- 数组和对象通过 `computed()` 读取。
-- 图片 `alt`、无障碍标签和讲师备注同样翻译。
-- 长文本语言切换后没有内容溢出。
+如需为**框架本身**新增一种界面语言（例如 `ko`），属于框架级改动而非普通课件操作：需在 `core/types.ts` 的 `Locale`、`i18n/index.ts` 的 `locales` 和 `app` 字典、`i18n/showcase.ts` 的展示站字典、`LanguagePicker.vue` 的 `labels` 以及 `global.css` 的排版规则中同步扩展，并运行完整构建与测试。普通课件不需要扩展框架语言列表。

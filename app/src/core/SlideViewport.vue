@@ -1,5 +1,12 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import type { DeckTheme } from './types'
+
+withDefaults(defineProps<{
+  theme?: DeckTheme
+}>(), {
+  theme: 'default',
+})
 
 const DESIGN_WIDTH = 1920
 const DESIGN_HEIGHT = 1080
@@ -48,6 +55,8 @@ defineExpose({ scale, updateScale })
     >
       <div
         class="slide-canvas"
+        data-slidecraft-canvas
+        :data-theme="theme"
         :style="{ transform: `scale(${scale})` }"
       >
         <slot />

@@ -5,56 +5,75 @@
 SlideCraft 是无后端的前端单页应用。课件由 Vue 组件组成，框架负责画布缩放、翻页、演示工具、多语言和单文件构建。
 
 ```text
-DeckDefinition
-  └─ SlideDefinition[] ──> 每页一个 Vue 组件
-                              └─ Slide + 布局 / 内容组件
+DeckDefinition（id / theme? / defaultLocale? / locales? / messages / slides）
+  └─ SlideDefinition[] ──> 每页 { id, component, content: LocaleMessages<SlideContent> }
 
-App.vue
-  ├─ useDeck：当前页、进度、Hash 与浏览器标题
-  ├─ SlideViewport：测量空间并缩放固定画布
-  ├─ useI18n：界面和课件文案
-  └─ 工具栏、导航、总览、备注、帮助与全屏
+createSlideCraftApp({ deck })
+  ├─ registerDeckMessages(deck)：写入响应式字典 decks.<deck.id>
+  └─ App.vue（仅接收 deck prop，不导入任何 decks/*）
+      ├─ useDeck：当前页、进度、Hash 与浏览器标题
+      ├─ useDeckContent(deck)：课件标题、页面标题／章节／时长／备注（defaultLocale 回退）
+      ├─ useI18n()：框架界面 app.* 文案与共享语言状态
+      └─ SlideViewport + DeckSlide（普通／演讲者当前页与下一页／观众视图共用）
+          └─ 页面 Vue SFC ──> useSlideI18n()（t / tm 相对本页 content 取词）
 ```
 
 ## 模块职责
 
 | 路径 | 职责 |
 | --- | --- |
-| `app/src/main.ts` | 根据 Vite 模式选择课件或组件展示站，并加载全局样式 |
-| `app/src/App.vue` | 组合演示外壳、课件、导航、弹层和快捷键 |
+| `app/src/main.ts` | 开发组装层：选择 `demoDeck`／`blueprintDeck`（`?deck=blueprint`）或 `showcase` 分支，调用 `createSlideCraftApp({ deck })` |
+| `app/src/index.ts` | 当前公共 API 汇总导出（供后续抽取 `packages/core` 入口复用） |
+| `app/src/createSlideCraftApp.ts` | 加载 `global.css` 与可选主题样式；`showcase` 模式挂载 `ShowcaseApp`，其余模式先调用 `registerDeckMessages(deck)` 再挂载只传 `deck` 的 `App.vue`；不接受 `messageRoot` |
+| `app/src/App.vue` | 组合演示外壳、课件、导航、弹层和快捷键；只接收 `deck: DeckDefinition` prop，不导入具体课件 |
 | `app/src/showcase/` | 组件目录、真实示例、搜索、API 与 Pages 展示界面 |
-| `app/src/core/types.ts` | 定义 `DeckDefinition` 与 `SlideDefinition` |
-| `app/src/core/useDeck.ts` | 当前页状态、边界约束、Hash 和文档标题 |
+| `app/src/core/types.ts` | 定义 `Locale`、`MessageValue`、`LocaleMessages`、`SlideContent`、`SlideDefinition`、`DeckDefinition`、`DeckTheme`、`SlideDensity` |
+| `app/src/core/define.ts` | `defineSlide()`、`defineDeck()` 泛型辅助函数（保留 `content` 字面类型推导） |
+| `app/src/core/useDeck.ts` | 当前页状态、边界约束、Hash 和文档标题（标题由调用方传入的 getter 提供） |
 | `app/src/core/useReducedMotion.ts` | 响应式跟踪 `prefers-reduced-motion`，供动效组件降级使用 |
-| `app/src/core/SlideViewport.vue` | 1920 × 1080 画布测量、缩放与居中 |
+| `app/src/core/SlideViewport.vue` | 1920 × 1080 画布测量、缩放与居中；接收 `theme` 并在 `.slide-canvas` 上输出 `data-theme` 和 `data-slidecraft-canvas` |
+| `app/src/runtime/DeckSlide.vue` | 统一页面包装器，props 为 `{ deck, slide }`；`provide` 当前 `deckId`、`slideId`、`defaultLocale`，渲染页面组件并输出 `data-slide-id`，不增加额外 DOM 包裹层 |
+| `app/src/runtime/slideContext.ts` | `DeckSlide` 与 `useSlideI18n` 共享的 `InjectionKey` 与上下文类型 |
+| `app/src/runtime/useSlideI18n.ts` | 页面内取词 API，返回 `{ t, tm }`，路径相对当前页 `content`，按当前语言 → `defaultLocale` 回退 |
 | `app/src/core/presenter.ts` | 多屏能力检测、全屏目标、演讲者会话和同步消息类型 |
-| `app/src/core/PresenterView.vue` | 当前页、下一页、讲师备注、计时和演讲者控制 |
-| `app/src/core/AudienceView.vue` | 副屏只读幻灯片、兼容模式操作条与普通全屏控制 |
-| `app/src/core/Slide.vue` | 标准页面结构和内容溢出检测 |
-| `app/src/components/` | 可复用布局、内容组件和语言选择器 |
-| `app/src/decks/demo/` | 示例课件注册表和每页组件 |
-| `app/src/i18n/index.ts` | 语言字典、共享语言状态、翻译与持久化 |
-| `app/src/styles/global.css` | 主题变量、基础样式和语言排版差异 |
+| `app/src/core/PresenterView.vue` | 当前页、下一页（均经 `DeckSlide`）、讲师备注、计时和演讲者控制；无 `messageRoot` |
+| `app/src/core/AudienceView.vue` | 副屏只读幻灯片（经 `DeckSlide`）、兼容模式操作条与普通全屏控制；接收 `deck`、`slide` |
+| `app/src/core/Slide.vue` | 标准页面结构、`density` 解析和内容溢出检测 |
+| `app/src/components/` | 可复用布局、内容组件和语言选择器（语言选项带 `data-locale`） |
+| `app/src/decks/demo/` | 默认示例课件：`index.ts`、`messages.ts` 与 `slides/<id>/{Slide.vue,index.ts}` |
+| `app/src/decks/blueprint/` | 工程蓝图可选主题示例课件（同样按页聚合，保留 `theme: 'engineering-blueprint'`，通过 `?deck=blueprint` 预览） |
+| `app/src/i18n/index.ts` | 仅含框架字典（`app`、`showcase`）与 `decks` 注册根；响应式消息容器、`registerDeckMessages`、`useDeckContent`、`useI18n` 和持久化 |
+| `app/scripts/content-check.mjs` | `check:content` 可复用核心模块（Vite `ssrLoadModule` 加载入口＋纯数据校验） |
+| `app/scripts/check-content.mjs` | `check:content` CLI（`--entry` 参数与非零退出码） |
+| `app/tests/content-check.test.mjs` | 基于 `node:test` 的内容检查与回退自动化测试 |
+| `app/src/styles/global.css` | 默认主题变量、基础样式和语言排版差异 |
+| `app/src/styles/themes/engineering-blueprint.css` | 可选“工程蓝图”主题变量与组件样式覆盖，仅匹配 `[data-theme='engineering-blueprint']` 作用域 |
 | `app/vite.config.ts` | 相对路径和资源内嵌的单文件构建 |
 | `app/attachment-limits.ts` | 将 `?attachment` 文件转换为 Data URL，并校验单文件与总体积 |
 
 ## 课件数据与渲染
 
-`DeckDefinition` 包含 `title`、`subtitle` 和 `slides`。每个 `SlideDefinition` 包含：
+`DeckDefinition` 包含 `id`、`theme?`、`defaultLocale?`、`locales?`、`messages` 和 `slides`。`theme` 类型为 `DeckTheme`（`'default' | 'engineering-blueprint'`，省略即 `'default'`），只控制视觉表现。每个 `SlideDefinition` 只维护一份：
 
-- `id`：页面唯一标识，同时用于拼接多语言路径。
-- `title`、`section`、`duration`、`notes`：页面元数据。
-- `component`：实际渲染的 Vue 组件。
+- `id`：在当前课件内唯一、非空、不含 `.`。
+- `component`：实际渲染的 Vue 组件（`defineSlide` 中从 `./Slide.vue` 导入）。
+- `content`：`LocaleMessages<SlideContent>`，每个已提供语言的对象都包含 `title`、`section`，可选 `duration`、`notes` 及页面自定义结构化字段。
 
-需要注意：当前 `App.vue` 为支持语言切换，界面中的标题、章节、时长和备注实际读取 `deck.slides.<id>.*` 字典，而不是直接显示注册表字段。因此新增页面时，注册表和三份语言字典都要维护。
+旧的 `DeckDefinition.title/subtitle` 顶层字段和 `SlideDefinition.title/section/duration/notes` 平铺字段已移除，不作为第二份数据源；课件标题在 `messages`，页面元数据在各语言的 `content` 中。
 
-`App.vue` 通过动态组件渲染当前页：
+课件选择发生在组装层 `app/src/main.ts`：默认传 `demoDeck`，URL 带 `?deck=blueprint` 时传 `blueprintDeck` 给 `createSlideCraftApp({ deck })`。`createSlideCraftApp()` 在挂载前调用 `registerDeckMessages(deck)`，把每个语言下的 `deck.messages[locale]` 展开注册到 `decks.<deck.id>` 根，把各页 `slide.content[locale]` 注册到 `decks.<deck.id>.slides.<slide.id>`。消息容器是 Vue `reactive` 对象，注册后读取自动获得响应式跟踪。演讲者弹窗通过 `buildPresenterUrl()` 基于当前 `location.href` 构造，因此保留 `?deck=blueprint` 查询参数。
+
+`App.vue` 将 `deck` 传给 `useDeck`、普通画布、`PresenterView` 和 `AudienceView`，并把 `deck.theme` 传入三条渲染路径的 `SlideViewport`。三条路径内部都使用同一个 `<DeckSlide :deck :slide />` 渲染页面：
 
 ```vue
-<SlideViewport>
-  <component :is="currentSlide.component" :key="currentSlide.id" />
+<SlideViewport :theme="deck.theme">
+  <DeckSlide :deck="deck" :slide="currentSlide" />
 </SlideViewport>
 ```
+
+`DeckSlide` 通过 `provide` 提供当前页上下文（使用 getter 属性，页面 prop 变化时也能读到最新值），因此同一屏幕同时挂载“当前页”和“下一页”两个预览时各自拥有独立的 `slideId` 上下文，互不串词。`DeckSlide` 不渲染额外包裹元素，页面 `<article class="slide">` 仍直接位于 `.slide-canvas` 内，主题 CSS 作用域与布局保持不变。
+
+外壳元数据（底部导航章节／时长、总览标题、备注、演讲者标题／章节／备注、浏览器标题）统一通过 `i18n/index.ts` 的 `useDeckContent(deck)` 读取，回退顺序为当前 `locale` → `deck.defaultLocale ?? 'zh-CN'`。页面正文通过 `useSlideI18n()` 的 `{ t, tm }` 取词（路径相对本页 `content`），回退顺序相同，不写死 `'zh-CN'`；在 `DeckSlide` 外调用 `useSlideI18n()` 会抛出明确错误。
 
 ## 固定画布与缩放
 
@@ -76,6 +95,12 @@ scale = Math.max(0.01, Math.min(
 - 全屏时隐藏工具栏、导航和进度条，并移除舞台内边距。
 
 `Slide` 会比较内容的滚动尺寸和可见尺寸。检测到溢出时设置 `data-overflow` 并显示轮廓；开发环境还会输出 `[SlideCraft]` 警告。
+
+## 可选主题作用域与密度计算
+
+`SlideViewport` 把 `theme` Prop 输出到 `.slide-canvas` 的 `data-theme` 属性上，并向下提供 CSS 变量继承环境。可选主题样式（`styles/themes/engineering-blueprint.css`）的所有规则都以 `.slide-canvas[data-theme='engineering-blueprint']` 为前缀，优先级高于各组件的 scoped 样式，因此不会污染默认主题，也能覆盖组件内写死的少量色值。
+
+`Slide` 的 `density` Prop 通过 `resolvedDensity` 输出为 `<article data-density="...">`。`auto` 模式在挂载、更新和 `ResizeObserver` 触发时测量 `.slide__content` 直接子元素的自然高度之和与可用高度（扣除上下 padding）：比值不超过 `0.78` 解析为 `low`，否则为 `regular`。蓝图样式对 `low` 仅设置 `justify-content: center`、对 `regular`/`full` 设置 `justify-content: flex-start`，不改变内容盒高度或 padding，因此测量函数对结果幂等，不会出现密度来回翻转造成的递归更新。默认主题不使用 `data-density` 控制布局，仍由原 `contentAlign` 决定。
 
 ## 导航状态
 
@@ -125,7 +150,7 @@ scale = Math.max(0.01, Math.min(
 3. 触发使用翻译函数的组件重新渲染。
 4. 通过 `App.vue` 中的监听器更新浏览器标题。
 
-字符串缺失时回退到中文；本地存储不可用不会阻止语言切换。详见[多语言](internationalization.md)。
+回退规则分两层：框架界面 `app.*` 与展示站 `showcase.*` 字符串缺失时回退到 `'zh-CN'`；课件正文（`useSlideI18n`）和课件元数据（`useDeckContent`）回退到当前课件的 `defaultLocale`（默认 `'zh-CN'`），而不是写死中文。本地存储不可用不会阻止语言切换。详见[多语言](internationalization.md)。
 
 ## 单文件构建
 

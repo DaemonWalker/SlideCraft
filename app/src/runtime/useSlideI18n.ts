@@ -1,0 +1,47 @@
+import { inject } from 'vue'
+import type { MessageValue } from '../core/types'
+import { getDeckMessageRoot, readMessage, useI18n } from '../i18n'
+import { slideContextKey } from './slideContext'
+
+const interpolate = (text: string, params: Record<string, string | number>) => (
+  Object.entries(params).reduce(
+    (value, [key, replacement]) => value.split(`{${key}}`).join(String(replacement)),
+    text,
+  )
+)
+
+export function useSlideI18n() {
+  const context = inject(slideContextKey, null)
+  if (!context) {
+    throw new Error(
+      '[SlideCraft] useSlideI18n() 必须在 <DeckSlide> 包裹的页面组件（或其子组件）的 setup 中调用；'
+      + '普通演示、演讲者当前页／下一页和观众视图均已自动使用 DeckSlide 包装。',
+    )
+  }
+
+  const { locale } = useI18n()
+  const rootPath = () => `${getDeckMessageRoot(context.deckId)}.slides.${context.slideId}`
+
+  const resolve = (path: string): MessageValue | undefined => {
+    const fullPath = path ? `${rootPath()}.${path}` : rootPath()
+    return readMessage(fullPath, locale.value) ?? readMessage(fullPath, context.defaultLocale)
+  }
+
+  const t = (path: string, params: Record<string, string | number> = {}): string => {
+    const value = resolve(path)
+    if (typeof value !== 'string') {
+      if (import.meta.env.DEV) {
+        console.warn(
+          `[SlideCraft] 页面 ${context.deckId}/${context.slideId} 在语言 ${locale.value} 与 defaultLocale `
+          + `${context.defaultLocale} 下均缺少字符串字段 "${path}"。`,
+        )
+      }
+      return path
+    }
+    return interpolate(value, params)
+  }
+
+  const tm = <T>(path: string): T => resolve(path) as T
+
+  return { t, tm }
+}

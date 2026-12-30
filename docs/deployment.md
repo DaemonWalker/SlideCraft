@@ -9,11 +9,21 @@ npm install
 npm run build:offline
 ```
 
-当前 `build:offline` 等同于 `npm run build`，流程为：
+当前 `build:offline` 调用 `npm run build`（`npm run typecheck && vite build`），流程为：
 
-1. `vue-tsc --noEmit` 执行 TypeScript 类型检查。
-2. Vite 构建应用。
+1. `npm run typecheck`（`vue-tsc --noEmit`）执行 TypeScript 类型检查。
+2. Vite 构建应用（课件 `defineDeck` 的 `messages` 和各页 `content` 随页面模块一起打包）。
 3. `vite-plugin-singlefile` 将 CSS、JavaScript 和构建资源内嵌到 HTML。
+
+正式交付前建议先执行内容与基础类型检查：
+
+```bash
+npm run check
+# 或单独检查自定义课件入口：
+npm run check:content -- --entry src/decks/my-course/index.ts
+```
+
+`check:content` 不启动常驻服务器（内部使用 Vite `createServer` 与 `port: 0`，结束后自动关闭），只检查 `defaultLocale` 必填项、已提供字段的类型、ID／语言／主题／密度配置和模块资源解析，不强制课件三语言齐全。`check:content` 属于 Node 侧构建前脚本，不会被打进 `dist/index.html`。注意：`build:pages` 也会写入 `app/dist/index.html`（展示站根组件），交付课件离线版前请最后执行 `npm run build` 或 `npm run build:offline`。
 
 最终交付文件：
 
@@ -72,7 +82,9 @@ npm run preview -- --port 7100
 
 ## 离线验收清单
 
+- [ ] `npm run check`（或自定义课件的 `typecheck` + `check:content -- --entry ...`）通过。
 - [ ] `npm run build:offline` 成功，没有类型错误。
+- [ ] 若课件配置了自己的 `locales` 或 `defaultLocale`，按课件启用的语言巡检（非基础语言缺字段时正确回退 `defaultLocale`，界面不出现原始路径）。
 - [ ] 直接通过 `file://` 打开 HTML，首屏和全部页面正常显示。
 - [ ] 断网后刷新，课件、字体回退、SVG 和图标仍可使用。
 - [ ] 中文、日文、英文切换正常，刷新后语言按浏览器存储能力恢复。
@@ -92,7 +104,7 @@ npm run preview -- --port 7100
 
 为确保单文件可用：
 
-- 图片和 SVG 通过 ES Module 从 `src/assets/` 导入。
+- 图片和 SVG 通过 ES Module 从课件目录或 `src/assets/` 静态导入（可在 `slides/<id>/` 就近存放）。
 - 不引用 CDN、远程字体、远程脚本或必须联网的图片。
 - 不在运行时通过 `fetch()` 读取课件相邻的本地文件。
 - 新增大型图片前先压缩，因为资源会内嵌并增大 HTML 文件。
