@@ -20,6 +20,13 @@ import {
 } from '../deck-info.ts'
 import { settlePage } from '../settle.ts'
 import { attachSignalCollectors } from '../page-signals.ts'
+import {
+  captureNavigationFailureScreenshot,
+  nextNavFailureAction,
+  prepareTargetPage,
+  recoverTargetPage,
+  reportNavigationFailure,
+} from '../navigation-recovery.ts'
 import type { CommandResult, QaConfig } from '../types.ts'
 
 export interface OfflineOptions {
@@ -159,9 +166,44 @@ export async function runOfflineCommand(options: OfflineOptions = {}): Promise<C
           await page.waitForSelector('[data-slidecraft-canvas]', { timeout: 20_000 })
           await ensureLocale(page, locale)
 
-          for (const n of targetSlides) {
+          let consecutiveNavFailures = 0
+          let localeNavIncomplete = false
+          for (let i = 0; i < targetSlides.length; i += 1) {
+            const n = targetSlides[i]
             if (session.signal.aborted) break
-            const slideId = await navigateToPage(page, n)
+            const prep = await prepareTargetPage(page, n, locale)
+            if (!prep.ok) {
+              localeNavIncomplete = true
+              if (session.signal.aborted) throw prep.error
+              consecutiveNavFailures += 1
+              const failShotRel = path.posix.join('screenshots', 'offline', `nav-failed-${String(n).padStart(2, '0')}-${locale.replace(/[^a-zA-Z0-9_-]/g, '_')}.png`)
+              const failShot = await captureNavigationFailureScreenshot(page, outDir, failShotRel)
+              reportNavigationFailure({
+                reporter: session.reporter,
+                rule: prep.rule,
+                phase: 'offline',
+                pageIndex: n,
+                locale,
+                error: prep.error,
+                screenshot: failShot,
+              })
+              signals.drain()
+              const action = nextNavFailureAction({
+                consecutiveFailures: consecutiveNavFailures,
+                hasNextPage: i + 1 < targetSlides.length,
+                signalAborted: session.signal.aborted,
+              })
+              if (action === 'break-locale') break
+              if (action === 'advance') continue
+              const nextN = targetSlides[i + 1]
+              if (nextN !== undefined) {
+                const recovered = await recoverTargetPage(page, buildPageUrl(baseFileUrl, 1), locale, { applyCss: false })
+                if (!recovered) break
+              }
+              continue
+            }
+            consecutiveNavFailures = 0
+            const slideId = prep.slideId
             slideIds[n] = slideId
             const settle = await settlePage(page, { timeoutMs: settleTimeoutMs })
 
@@ -270,7 +312,7 @@ export async function runOfflineCommand(options: OfflineOptions = {}): Promise<C
             })
           }
 
-          if (!deepLinkAndKeyboardVerified && !session.signal.aborted) {
+          if (!deepLinkAndKeyboardVerified && !localeNavIncomplete && !session.signal.aborted) {
             deepLinkAndKeyboardVerified = true
             const deepLinkNumber = targetSlides.length > 1 ? targetSlides[targetSlides.length - 1] : (targetSlides[0] ?? 1)
             const deepCtx = await setupOfflineContext(browser, session, locale, viewport, externalRequests)
@@ -289,6 +331,9 @@ export async function runOfflineCommand(options: OfflineOptions = {}): Promise<C
                   rule: 'offline-hash-deeplink',
                   phase: 'offline',
                   message: `离线 Hash 深链接校验失败：目标 #/${deepLinkNumber}（期望 ${expectedDeepId}），实际 ${deepPage.url()}（${actualDeepId}）。`,
+                  pageId: expectedDeepId || undefined,
+                  pageIndex: deepLinkNumber,
+                  locale,
                 })
               }
 
@@ -306,6 +351,9 @@ export async function runOfflineCommand(options: OfflineOptions = {}): Promise<C
                   rule: 'page-error',
                   phase: 'offline',
                   message: `深链接校验页面异常：${message}`,
+                  pageId: expectedDeepId || undefined,
+                  pageIndex: deepLinkNumber,
+                  locale,
                 })
               }
             } finally {
@@ -335,6 +383,7 @@ export async function runOfflineCommand(options: OfflineOptions = {}): Promise<C
                     rule: 'attachment-download-failed',
                     phase: 'offline',
                     message: `附件下载失败：fileName=${fileName || '(空)'} failure=${failure ?? 'none'}`,
+                    pageId: slideIds[attachmentPage] || undefined,
                     pageIndex: attachmentPage,
                     locale,
                   })
@@ -344,6 +393,7 @@ export async function runOfflineCommand(options: OfflineOptions = {}): Promise<C
                   rule: 'attachment-download-failed',
                   phase: 'offline',
                   message: `附件点击未产生可下载文件：${error instanceof Error ? error.message : String(error)}`,
+                  pageId: slideIds[attachmentPage] || undefined,
                   pageIndex: attachmentPage,
                   locale,
                 })

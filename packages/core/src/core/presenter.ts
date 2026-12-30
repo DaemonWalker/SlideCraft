@@ -28,6 +28,7 @@ export type PresenterMessage =
   | { type: 'presenter-ready' }
   | { type: 'audience-ready' }
   | { type: 'state'; slideIndex: number; locale: Locale }
+  | { type: 'heartbeat' }
   | { type: 'exit' }
 
 export class PresenterStartError extends Error {

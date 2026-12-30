@@ -33,8 +33,10 @@ const updateScale = () => {
 
 onMounted(() => {
   updateScale()
-  observer = new ResizeObserver(updateScale)
-  if (viewport.value) observer.observe(viewport.value)
+  if (typeof ResizeObserver !== 'undefined') {
+    observer = new ResizeObserver(updateScale)
+    if (viewport.value) observer.observe(viewport.value)
+  }
   window.addEventListener('resize', updateScale)
 })
 

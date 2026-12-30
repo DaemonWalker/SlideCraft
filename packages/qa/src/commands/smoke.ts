@@ -135,15 +135,7 @@ export async function runSmokeCommand(options: SmokeOptions = {}): Promise<Comma
         if (session.signal.aborted) break
         slideIds.push(await navigateToPage(page, n))
       }
-      session.reporter.addPage({
-        pageId: slideIds[0] ?? '-',
-        slideId: slideIds[0] ?? '-',
-        pageIndex: 1,
-        locale: await page.evaluate(() => document.documentElement.lang),
-        phase: 'smoke',
-        ok: true,
-        issueCount: 0,
-      })
+      const smokeInitialLocale = await page.evaluate(() => document.documentElement.lang).catch(() => locales[0] ?? '-')
 
       await runStep('slide-order-count-and-ids', async () => {
         assertState(slideIds.length === slideCount, `收集页数 ${slideIds.length} 与页数声明 ${slideCount} 不一致`)
@@ -492,6 +484,18 @@ export async function runSmokeCommand(options: SmokeOptions = {}): Promise<Comma
         assertState(pageErrors.length === 0, `smoke 过程中出现 pageerror：${pageErrors.join('; ')}`)
       })
 
+      const smokeIssues = session.reporter.issues.filter((i) => i.phase === 'smoke')
+      const smokeErrors = smokeIssues.filter((i) => i.severity === 'error').length
+      session.reporter.addPage({
+        pageId: slideIds[0] ?? '-',
+        slideId: slideIds[0] ?? '-',
+        pageIndex: 1,
+        locale: smokeInitialLocale,
+        phase: 'smoke',
+        ok: smokeErrors === 0 && checks.every((c) => c.ok),
+        issueCount: smokeErrors,
+        warningCount: smokeIssues.filter((i) => i.severity === 'warning').length,
+      })
       session.reporter.setMeta({
         details: {
           ...(session.reporter.meta.details ?? {}),

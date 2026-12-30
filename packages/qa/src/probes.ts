@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises'
 import fsSync from 'node:fs'
 import path from 'node:path'
-import type { ProbeConfig, ProbeMetricField, ProbeSpacingConfig } from './types.ts'
+import type { PageCheckResult, ProbeConfig, ProbeMetricField, ProbeSpacingConfig, QaIssue } from './types.ts'
 import type { QaReporter } from './reporter.ts'
 
 export const DEFAULT_PROBE_FIELDS: ProbeMetricField[] = ['top', 'left', 'width', 'height']
@@ -46,8 +46,16 @@ export function validateProbesConfig(probes: ProbeConfig[]): string[] {
     if (typeof probe.selector !== 'string' || !probe.selector.trim()) {
       errors.push(`探针 ${probe.name} 的 selector 必须是非空字符串。`)
     }
-    if (probe.pages !== undefined && (!Array.isArray(probe.pages) || probe.pages.length === 0)) {
-      errors.push(`探针 ${probe.name} 的 pages 若提供必须是非空数组（页码数字或页面 id）。`)
+    if (probe.pages !== undefined) {
+      if (!Array.isArray(probe.pages) || probe.pages.length === 0) {
+        errors.push(`探针 ${probe.name} 的 pages 若提供必须是非空数组（页码数字或页面 id）。`)
+      } else {
+        for (const item of probe.pages) {
+          if (!isValidProbePageItem(item)) {
+            errors.push(`探针 ${probe.name} 的 pages 含非法元素 ${JSON.stringify(item)}：应为正整数页码（或正整数字符串如 '4'）或无首尾空白的非空页面 id。`)
+          }
+        }
+      }
     }
     if (probe.fields !== undefined) {
       if (!Array.isArray(probe.fields) || probe.fields.length === 0) {
@@ -75,6 +83,73 @@ export function isProbeApplicableToPage(probe: ProbeConfig, pageIndex: number, s
   return probe.pages.some((item) => String(item) === String(pageIndex) || String(item) === slideId)
 }
 
+export function isValidProbePageItem(item: unknown): boolean {
+  if (typeof item === 'number') return Number.isInteger(item) && item >= 1
+  if (typeof item !== 'string') return false
+  if (!item || item.trim() !== item) return false
+  if (Number.isFinite(Number(item))) return /^\d+$/.test(item) && Number(item) >= 1
+  return true
+}
+
+export function findOutOfRangeProbePages(
+  probes: ProbeConfig[],
+  slideCount: number,
+): Array<{ probeName: string; entry: number | string; pageNumber: number }> {
+  const out: Array<{ probeName: string; entry: number | string; pageNumber: number }> = []
+  for (const probe of probes) {
+    for (const item of probe.pages ?? []) {
+      const isNum = typeof item === 'number' || (typeof item === 'string' && /^\d+$/.test(item))
+      if (!isNum) continue
+      const n = Number(item)
+      if (!Number.isInteger(n) || n < 1 || n > slideCount) {
+        out.push({ probeName: probe.name, entry: item, pageNumber: n })
+      }
+    }
+  }
+  return out
+}
+
+export function findUnmatchedProbePageIds(
+  probes: ProbeConfig[],
+  knownSlideIds: Iterable<string>,
+): Array<{ probeName: string; pageId: string }> {
+  const ids = new Set(knownSlideIds)
+  const seen = new Set<string>()
+  const out: Array<{ probeName: string; pageId: string }> = []
+  for (const probe of probes) {
+    for (const item of probe.pages ?? []) {
+      if (typeof item !== 'string' || /^\d+$/.test(item)) continue
+      if (ids.has(item)) continue
+      const dedupeKey = `${probe.name}|${item}`
+      if (seen.has(dedupeKey)) continue
+      seen.add(dedupeKey)
+      out.push({ probeName: probe.name, pageId: item })
+    }
+  }
+  return out
+}
+
+export function applyProbeIssuesToVisualPages(pages: PageCheckResult[], issues: QaIssue[]): void {
+  const groups = new Map<string, { errors: number; warnings: number }>()
+  for (const issue of issues) {
+    if (issue.phase !== 'probes') continue
+    if (typeof issue.pageIndex !== 'number' || !issue.pageId || !issue.locale) continue
+    const key = `${issue.locale}|${issue.pageIndex}|${issue.pageId}`
+    const entry = groups.get(key) ?? { errors: 0, warnings: 0 }
+    if (issue.severity === 'error') entry.errors += 1
+    else if (issue.severity === 'warning') entry.warnings += 1
+    groups.set(key, entry)
+  }
+  for (const page of pages) {
+    if (page.phase !== 'visual') continue
+    const group = groups.get(`${page.locale}|${page.pageIndex}|${page.pageId}`)
+    if (!group) continue
+    page.issueCount += group.errors
+    page.warningCount = (page.warningCount ?? 0) + group.warnings
+    page.ok = page.issueCount === 0
+  }
+}
+
 export function resolveBaselineFilePath(cwd: string, configBaselineFile?: string, cliBaselineFile?: string): string {
   return path.resolve(cwd, cliBaselineFile ?? configBaselineFile ?? DEFAULT_BASELINE_FILE)
 }
@@ -87,8 +162,10 @@ export interface ProbeMeasurementRecord {
   locale: string
   screenshot?: string
   values: Record<string, number>
-  errorKind?: 'selector-not-found' | 'spacing-not-found'
+  errorKind?: 'selector-not-found' | 'spacing-not-found' | 'selector-invalid' | 'spacing-invalid'
   missingSelector?: string
+  missingSpacingSelectors?: string[]
+  selectorErrorMessage?: string
 }
 
 export function probeEntryKey(record: Pick<ProbeMeasurementRecord, 'locale' | 'pageIndex' | 'pageId' | 'probe'>): string {
@@ -116,16 +193,28 @@ export function measureProbeInBrowser(args: {
   selector: string
   fields: ProbeMetricField[]
   spacings: NormalizedSpacing[]
-}): { found: boolean; spacingMissing?: string[]; values: Record<string, number> } {
+}): {
+  found: boolean
+  canvasMissing?: boolean
+  selectorInvalid?: boolean
+  selectorError?: string
+  spacingMissing?: string[]
+  spacingInvalid?: Array<{ selector: string; error: string }>
+  values: Record<string, number>
+} {
   const canvas = document.querySelector('[data-slidecraft-canvas]')
-  if (!canvas) return { found: false, values: {} }
-  const el = (() => {
-    try {
-      return canvas.querySelector(args.selector) ?? document.querySelector(args.selector)
-    } catch {
-      return null
+  if (!canvas) return { found: false, canvasMissing: true, values: {} }
+  let el: Element | null = null
+  try {
+    el = canvas.querySelector(args.selector) ?? document.querySelector(args.selector)
+  } catch (error) {
+    return {
+      found: false,
+      selectorInvalid: true,
+      selectorError: error instanceof Error ? error.message : String(error),
+      values: {},
     }
-  })()
+  }
   const cRect = canvas.getBoundingClientRect()
   const scale = cRect.width / 1920
   if (!el || !Number.isFinite(scale) || scale <= 0) return { found: false, values: {} }
@@ -148,14 +237,15 @@ export function measureProbeInBrowser(args: {
   for (const field of args.fields) values[field] = targetRect[field]
 
   const spacingMissing: string[] = []
+  const spacingInvalid: Array<{ selector: string; error: string }> = []
   for (const sp of args.spacings) {
-    const other = (() => {
-      try {
-        return canvas.querySelector(sp.selector) ?? document.querySelector(sp.selector)
-      } catch {
-        return null
-      }
-    })()
+    let other: Element | null = null
+    try {
+      other = canvas.querySelector(sp.selector) ?? document.querySelector(sp.selector)
+    } catch (error) {
+      spacingInvalid.push({ selector: sp.selector, error: error instanceof Error ? error.message : String(error) })
+      continue
+    }
     if (!other) {
       spacingMissing.push(sp.selector)
       continue
@@ -166,7 +256,41 @@ export function measureProbeInBrowser(args: {
       : round2(targetRect.left - otherRect.right)
   }
 
-  return { found: true, spacingMissing: spacingMissing.length ? spacingMissing : undefined, values }
+  return {
+    found: true,
+    spacingMissing: spacingMissing.length ? spacingMissing : undefined,
+    spacingInvalid: spacingInvalid.length ? spacingInvalid : undefined,
+    values,
+  }
+}
+
+export interface ProbeBrowserMeasurementResult {
+  found: boolean
+  canvasMissing?: boolean
+  selectorInvalid?: boolean
+  selectorError?: string
+  spacingMissing?: string[]
+  spacingInvalid?: Array<{ selector: string; error: string }>
+  values: Record<string, number>
+}
+
+export function applyProbeMeasurementResult(record: ProbeMeasurementRecord, result: ProbeBrowserMeasurementResult): ProbeMeasurementRecord {
+  if (result.selectorInvalid) {
+    record.errorKind = 'selector-invalid'
+    record.selectorErrorMessage = result.selectorError
+  } else if (!result.found) {
+    record.errorKind = 'selector-not-found'
+    record.missingSelector = record.selector
+  } else if (result.spacingInvalid?.length) {
+    record.errorKind = 'spacing-invalid'
+    record.missingSelector = result.spacingInvalid[0].selector
+    record.selectorErrorMessage = result.spacingInvalid[0].error
+  } else if (result.spacingMissing?.length) {
+    record.errorKind = 'spacing-not-found'
+    record.missingSelector = result.spacingMissing[0]
+    record.missingSpacingSelectors = [...result.spacingMissing]
+  }
+  return record
 }
 
 export interface ProbeEvaluationOptions {
@@ -242,17 +366,46 @@ export async function evaluateProbesAndBaseline(options: ProbeEvaluationOptions)
   }
 
   const emitMeasurementError = (record: ProbeMeasurementRecord): boolean => {
+    if (record.errorKind === 'selector-invalid' || record.errorKind === 'spacing-invalid') {
+      const badSelector = record.errorKind === 'spacing-invalid'
+        ? (record.missingSelector ?? record.selector)
+        : record.selector
+      const errorMessage = record.selectorErrorMessage ?? '未知 CSS 选择器语法错误'
+      reporter.addIssue({
+        severity: 'error',
+        rule: 'probe-selector-invalid',
+        phase: 'probes',
+        message: `探针选择器语法错误：探针 ${record.probe} 的选择器 "${badSelector}" 无效（${errorMessage}）。`,
+        selector: badSelector,
+        pageId: record.pageId,
+        pageIndex: record.pageIndex,
+        locale: record.locale,
+        screenshot: record.screenshot,
+        details: {
+          mainSelector: record.selector,
+          spacingSelector: record.errorKind === 'spacing-invalid' ? badSelector : null,
+          probe: record.probe,
+          errorMessage,
+          errorKind: record.errorKind,
+        },
+      }, { bypassRules: true })
+      return true
+    }
     if (record.errorKind === 'selector-not-found') {
       reporter.addIssue({
         severity: 'error',
         rule: 'probe-selector-not-found',
         phase: 'probes',
         message: `探针 ${record.probe} 找不到目标选择器：${record.missingSelector ?? record.selector}`,
-        selector: record.missingSelector ?? record.selector,
+        selector: record.selector,
         pageId: record.pageId,
         pageIndex: record.pageIndex,
         locale: record.locale,
         screenshot: record.screenshot,
+        details: {
+          mainSelector: record.selector,
+          probe: record.probe,
+        },
       })
       return true
     }
@@ -267,6 +420,11 @@ export async function evaluateProbesAndBaseline(options: ProbeEvaluationOptions)
         pageIndex: record.pageIndex,
         locale: record.locale,
         screenshot: record.screenshot,
+        details: {
+          mainSelector: record.selector,
+          spacingSelector: record.missingSelector ?? null,
+          probe: record.probe,
+        },
       })
       return true
     }
@@ -451,6 +609,30 @@ export async function evaluateProbesAndBaseline(options: ProbeEvaluationOptions)
         screenshot: record.screenshot,
       })
       mismatchCount += 1
+      continue
+    }
+
+    if (typeof baseEntry.selector === 'string' && baseEntry.selector !== record.selector) {
+      mismatchCount += 1
+      reporter.addIssue({
+        severity: 'error',
+        rule: 'probe-selector-changed',
+        phase: 'probes',
+        message: `探针 ${record.probe} 的选择器已从基线 ${baseEntry.selector} 改为 ${record.selector}，当前位置差异来自选择器变更而非纯布局偏移。`,
+        pageId: record.pageId,
+        pageIndex: record.pageIndex,
+        locale: record.locale,
+        selector: record.selector,
+        screenshot: record.screenshot,
+        details: {
+          probe: record.probe,
+          key,
+          baselineSelector: baseEntry.selector,
+          currentSelector: record.selector,
+          baseline: baseEntry.values,
+          current: record.values,
+        },
+      })
       continue
     }
 

@@ -5,7 +5,6 @@ import {
   applyCaptureCss,
   buildPageUrl,
   ensureLocale,
-  navigateToPage,
   readDeckRuntimeInfo,
   resolveTargetLocalesStrict,
   resolveTargetSlides,
@@ -16,7 +15,10 @@ import { settlePage } from '../settle.ts'
 import {
   DEFAULT_PROBE_FIELDS,
   DEFAULT_PROBE_TOLERANCE_PX,
+  applyProbeMeasurementResult,
   evaluateProbesAndBaseline,
+  findOutOfRangeProbePages,
+  findUnmatchedProbePageIds,
   isProbeApplicableToPage,
   measureProbeInBrowser,
   normalizeProbeSpacings,
@@ -25,6 +27,13 @@ import {
   validateProbesConfig,
   type ProbeMeasurementRecord,
 } from '../probes.ts'
+import {
+  captureNavigationFailureScreenshot,
+  nextNavFailureAction,
+  prepareTargetPage,
+  recoverTargetPage,
+  reportNavigationFailure,
+} from '../navigation-recovery.ts'
 import type { CommandResult, ProbeConfig, QaConfig } from '../types.ts'
 
 export interface ProbesOptions {
@@ -132,7 +141,23 @@ export async function runProbesCommand(options: ProbesOptions = {}): Promise<Com
         }, { bypassRules: true })
         return
       }
+      const outOfRange = findOutOfRangeProbePages(probes, runtimeInfo.slideCount)
+      if (outOfRange.length) {
+        for (const item of outOfRange) {
+          session.reporter.addIssue({
+            severity: 'error',
+            rule: 'probe-pages-out-of-range',
+            phase: 'probes',
+            message: `探针 ${item.probeName} 的 pages 含越界页码 ${String(item.entry)}（总页数 slideCount=${runtimeInfo.slideCount}，有效范围 1..${runtimeInfo.slideCount}）。`,
+            details: { probe: item.probeName, entry: item.entry, pageIndex: item.pageNumber, slideCount: runtimeInfo.slideCount },
+          }, { bypassRules: true })
+        }
+        return
+      }
+
       const partialScope = Boolean(options.slides) || Boolean(options.locales) || targetSlides.length !== runtimeInfo.slideCount
+      const fullPagePatrol = targetSlides.length === runtimeInfo.slideCount && options.slides === undefined
+      const visitedSlideIds = new Set<string>()
       const measuredByKey = new Map<string, ProbeMeasurementRecord>()
       let measurementIncomplete = false
 
@@ -147,9 +172,43 @@ export async function runProbesCommand(options: ProbesOptions = {}): Promise<Com
           await ensureLocale(page, locale)
           await applyCaptureCss(page)
 
-          for (const n of targetSlides) {
+          let consecutiveNavFailures = 0
+          for (let i = 0; i < targetSlides.length; i += 1) {
+            const n = targetSlides[i]
             if (session.signal.aborted) { measurementIncomplete = true; break }
-            const slideId = await navigateToPage(page, n)
+            const prep = await prepareTargetPage(page, n, locale)
+            if (!prep.ok) {
+              measurementIncomplete = true
+              if (session.signal.aborted) throw prep.error
+              consecutiveNavFailures += 1
+              const screenshotRel = path.posix.join('screenshots', 'probes', `nav-failed-${String(n).padStart(2, '0')}-${locale.replace(/[^a-zA-Z0-9_-]/g, '_')}.png`)
+              const screenshot = await captureNavigationFailureScreenshot(page, outDir, screenshotRel)
+              reportNavigationFailure({
+                reporter: session.reporter,
+                rule: prep.rule,
+                phase: 'probes',
+                pageIndex: n,
+                locale,
+                error: prep.error,
+                screenshot,
+              })
+              const action = nextNavFailureAction({
+                consecutiveFailures: consecutiveNavFailures,
+                hasNextPage: i + 1 < targetSlides.length,
+                signalAborted: session.signal.aborted,
+              })
+              if (action === 'break-locale') break
+              if (action === 'advance') continue
+              const nextN = targetSlides[i + 1]
+              if (nextN !== undefined) {
+                const recovered = await recoverTargetPage(page, buildPageUrl(baseUrl, 1, options.query), locale)
+                if (!recovered) break
+              }
+              continue
+            }
+            consecutiveNavFailures = 0
+            const slideId = prep.slideId
+            visitedSlideIds.add(slideId)
             const settle = await settlePage(page, { timeoutMs: settleTimeoutMs })
             if (settle.timedOut || settle.fontsTimedOut) {
               session.reporter.addIssue({
@@ -173,21 +232,14 @@ export async function runProbesCommand(options: ProbesOptions = {}): Promise<Com
                 fields,
                 spacings,
               })
-              const record: ProbeMeasurementRecord = {
+              const record = applyProbeMeasurementResult({
                 probe: probe.name,
                 selector: probe.selector,
                 pageId: slideId,
                 pageIndex: n,
                 locale,
                 values: result.values,
-              }
-              if (!result.found) {
-                record.errorKind = 'selector-not-found'
-                record.missingSelector = probe.selector
-              } else if (result.spacingMissing?.length) {
-                record.errorKind = 'spacing-not-found'
-                record.missingSelector = result.spacingMissing[0]
-              }
+              }, result)
               measuredByKey.set(probeEntryKey(record), record)
             }
           }
@@ -196,21 +248,52 @@ export async function runProbesCommand(options: ProbesOptions = {}): Promise<Com
         }
       }
 
+      if (!session.signal.aborted && !measurementIncomplete && fullPagePatrol) {
+        const unmatched = findUnmatchedProbePageIds(probes, visitedSlideIds)
+        if (unmatched.length) {
+          for (const item of unmatched) {
+            session.reporter.addIssue({
+              severity: 'error',
+              rule: 'probe-pages-unmatched',
+              phase: 'probes',
+              message: `探针 ${item.probeName} 的 pages 中页面 id "${item.pageId}" 未匹配课件任何已访问页面的 pageId。`,
+              details: { probe: item.probeName, pageId: item.pageId },
+            }, { bypassRules: true })
+          }
+          return
+        }
+      }
+
       if (!session.signal.aborted) {
-        await evaluateProbesAndBaseline({
-          reporter: session.reporter,
-          cwd,
-          baselineFile,
-          tolerancePx,
-          updateBaseline: Boolean(options.updateBaseline),
-          measured: [...measuredByKey.values()],
-          probeCount: probes.length,
-          targetLocales: locales,
-          targetSlideNumbers: targetSlides,
-          partialScope,
-          incomplete: measurementIncomplete,
-          signal: session.signal,
-        })
+        if (measurementIncomplete) {
+          session.reporter.setMeta({
+            details: {
+              ...(session.reporter.meta.details ?? {}),
+              probes: { baselineFile, updateBaseline: Boolean(options.updateBaseline), baselineUpdated: false, skipped: true, skippedReason: 'incomplete-measurement' },
+            },
+          })
+          session.reporter.addIssue({
+            severity: 'info',
+            rule: 'probe-evaluation-skipped',
+            phase: 'probes',
+            message: '部分页面导航或语言切换失败，探针测量不完整，已跳过本轮探针基线比较与写入。',
+          })
+        } else {
+          await evaluateProbesAndBaseline({
+            reporter: session.reporter,
+            cwd,
+            baselineFile,
+            tolerancePx,
+            updateBaseline: Boolean(options.updateBaseline),
+            measured: [...measuredByKey.values()],
+            probeCount: probes.length,
+            targetLocales: locales,
+            targetSlideNumbers: targetSlides,
+            partialScope,
+            incomplete: measurementIncomplete,
+            signal: session.signal,
+          })
+        }
       }
 
       const seenPageKeys = new Set<string>()
@@ -222,6 +305,7 @@ export async function runProbesCommand(options: ProbesOptions = {}): Promise<Com
           i.phase === 'probes'
           && i.severity !== 'info'
           && i.pageId === record.pageId
+          && i.pageIndex === record.pageIndex
           && i.locale === record.locale
         ))
         const issueCount = related.filter((i) => i.severity === 'error').length

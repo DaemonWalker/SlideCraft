@@ -55,6 +55,8 @@ test('parsePresenterMessage validates known message types and state payload', ()
   assert.deepEqual(parsePresenterMessage({ type: 'presenter-ready' }), { type: 'presenter-ready' })
   assert.deepEqual(parsePresenterMessage({ type: 'audience-ready' }), { type: 'audience-ready' })
   assert.deepEqual(parsePresenterMessage({ type: 'exit' }), { type: 'exit' })
+  assert.deepEqual(parsePresenterMessage({ type: 'heartbeat' }), { type: 'heartbeat' })
+  assert.deepEqual(parsePresenterMessage({ type: 'heartbeat', ts: 123 }), { type: 'heartbeat' })
   assert.deepEqual(
     parsePresenterMessage({ type: 'state', slideIndex: 0, locale: 'zh-CN' }),
     { type: 'state', slideIndex: 0, locale: 'zh-CN' },

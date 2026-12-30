@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, onUnmounted, onUpdated, ref, watch } from 'vue'
+import { resolveAutoDensity } from './slideMeasurement.ts'
 import type { SlideDensity } from './types'
 
 const props = withDefaults(defineProps<{
@@ -30,6 +31,28 @@ const hasOverflow = ref(false)
 const resolvedDensity = ref<'low' | 'regular' | 'full'>('regular')
 let densityObserver: ResizeObserver | undefined
 
+const measureChildHeight = (child: Element): number => {
+  if (child instanceof HTMLElement) return child.offsetHeight
+
+  const graphics = child as SVGGraphicsElement
+  if (typeof graphics.getBBox === 'function') {
+    try {
+      return graphics.getBBox().height
+    } catch {
+      // Detached SVG nodes can reject getBBox; fall back to scale-adjusted rect.
+    }
+  }
+
+  const canvas = child.closest('[data-slidecraft-canvas]')
+  const canvasEl = canvas instanceof HTMLElement ? canvas : null
+  const canvasRect = canvasEl?.getBoundingClientRect()
+  const scale = canvasEl && canvasRect && canvasEl.offsetWidth > 0
+    ? canvasRect.width / canvasEl.offsetWidth
+    : 1
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1
+  return child.getBoundingClientRect().height / safeScale
+}
+
 const updateDensity = () => {
   if (props.density !== 'auto') {
     resolvedDensity.value = props.density
@@ -46,18 +69,16 @@ const updateDensity = () => {
   const paddingY = (Number.parseFloat(styles.paddingTop) || 0)
     + (Number.parseFloat(styles.paddingBottom) || 0)
   const available = el.clientHeight - paddingY
-  if (available <= 0) return
-
-  const children = Array.from(el.children) as HTMLElement[]
-  if (!children.length) {
-    resolvedDensity.value = 'low'
-    return
-  }
   const rowGap = Number.parseFloat(styles.rowGap || '0') || 0
-  const contentHeight = children.reduce((sum, child) => sum + child.offsetHeight, 0)
-    + rowGap * Math.max(0, children.length - 1)
+  const heights = Array.from(el.children).map(measureChildHeight)
 
-  resolvedDensity.value = contentHeight <= available * 0.78 ? 'low' : 'regular'
+  resolvedDensity.value = resolveAutoDensity({
+    heights,
+    rowGap,
+    availableHeight: available,
+    contentAlign: props.contentAlign,
+    density: props.density,
+  })
 }
 
 const checkOverflow = async () => {

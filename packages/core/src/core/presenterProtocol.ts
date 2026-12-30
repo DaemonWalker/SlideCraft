@@ -39,6 +39,8 @@ export const parsePresenterMessage = (data: unknown): PresenterMessage | null =>
       return { type: 'presenter-ready' }
     case 'audience-ready':
       return { type: 'audience-ready' }
+    case 'heartbeat':
+      return { type: 'heartbeat' }
     case 'exit':
       return { type: 'exit' }
     case 'state':

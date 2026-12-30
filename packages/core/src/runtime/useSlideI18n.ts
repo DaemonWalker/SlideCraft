@@ -1,14 +1,8 @@
 import { inject } from 'vue'
 import type { MessageValue } from '../core/types'
 import { getDeckMessageRoot, readMessage, useI18n } from '../i18n'
+import { interpolateMessage, resolveStringWithFallback } from '../i18n/messageUtils.ts'
 import { slideContextKey } from './slideContext'
-
-const interpolate = (text: string, params: Record<string, string | number>) => (
-  Object.entries(params).reduce(
-    (value, [key, replacement]) => value.split(`{${key}}`).join(String(replacement)),
-    text,
-  )
-)
 
 export function useSlideI18n() {
   const context = inject(slideContextKey, null)
@@ -20,6 +14,7 @@ export function useSlideI18n() {
   }
 
   const { locale } = useI18n()
+  const warnedKeys = new Set<string>()
   const rootPath = () => `${getDeckMessageRoot(context.deckId)}.slides.${context.slideId}`
 
   const resolve = (path: string): MessageValue | undefined => {
@@ -27,18 +22,30 @@ export function useSlideI18n() {
     return readMessage(fullPath, locale.value) ?? readMessage(fullPath, context.defaultLocale)
   }
 
+  const resolveString = (path: string): string | undefined => {
+    const fullPath = path ? `${rootPath()}.${path}` : rootPath()
+    return resolveStringWithFallback([
+      readMessage(fullPath, locale.value),
+      readMessage(fullPath, context.defaultLocale),
+    ])
+  }
+
   const t = (path: string, params: Record<string, string | number> = {}): string => {
-    const value = resolve(path)
-    if (typeof value !== 'string') {
+    const value = resolveString(path)
+    if (value === undefined) {
       if (import.meta.env.DEV) {
-        console.warn(
-          `[SlideCraft] 页面 ${context.deckId}/${context.slideId} 在语言 ${locale.value} 与 defaultLocale `
-          + `${context.defaultLocale} 下均缺少字符串字段 "${path}"。`,
-        )
+        const warningKey = `${locale.value}:${path}`
+        if (!warnedKeys.has(warningKey)) {
+          warnedKeys.add(warningKey)
+          console.warn(
+            `[SlideCraft] 页面 ${context.deckId}/${context.slideId} 在语言 ${locale.value} 与 defaultLocale `
+            + `${context.defaultLocale} 下均缺少字符串字段 "${path}"。`,
+          )
+        }
       }
       return path
     }
-    return interpolate(value, params)
+    return interpolateMessage(value, params)
   }
 
   const tm = <T>(path: string): T => resolve(path) as T

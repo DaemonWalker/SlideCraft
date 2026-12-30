@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import {
   ChevronLeft,
   ChevronRight,
@@ -19,22 +19,12 @@ import LanguagePicker from './components/LanguagePicker.vue'
 import { useDeck } from './core/useDeck'
 import { useDeckShortcuts } from './core/useDeckShortcuts'
 import { useSwipeNavigation } from './core/useSwipeNavigation'
-import {
-  PresenterStartError,
-  buildPresenterUrl,
-  canUsePresenter,
-  createPresenterChannel,
-  createPresenterSessionId,
-  getInitialPresenterSession,
-  requestFullscreenOnScreen,
-  requestScreenDetails,
-} from './core/presenter'
-import type { PresenterFailure, PresenterMessage } from './core/presenter'
+import { useToast } from './core/useToast'
+import { useOverlayDialog } from './core/useOverlayDialog'
+import { useFullscreen } from './core/useFullscreen'
+import { usePresenterSession } from './core/usePresenterSession'
 import { useDeckContent, useI18n } from './i18n'
-import type { DeckDefinition, SlideDefinition } from './core/types'
-
-type Overlay = 'overview' | 'notes' | 'help' | null
-type AppRole = 'normal' | 'presenter' | 'audience'
+import type { DeckDefinition } from './core/types'
 
 const props = defineProps<{
   deck: DeckDefinition
@@ -49,9 +39,8 @@ const {
   slideNotes,
 } = useDeckContent(props.deck)
 
-const initialPresenterSession = getInitialPresenterSession()
-const role = ref<AppRole>(initialPresenterSession ? 'presenter' : 'normal')
-const sessionId = ref<string | null>(initialPresenterSession || null)
+let canSyncHash: () => boolean = () => true
+let isAudienceRole = () => false
 
 const {
   currentIndex,
@@ -66,307 +55,58 @@ const {
 } = useDeck(props.deck, {
   getDeckTitle: () => deckT('title'),
   getSlideTitle: slideTitle,
-  canSyncFromHash: () => role.value !== 'audience',
+  canSyncFromHash: () => canSyncHash(),
 })
-const presenterAvailable = canUsePresenter()
-const presenterStarting = ref(false)
-const audienceConnected = ref(false)
 const nextSlide = computed(() => props.deck.slides[currentIndex.value + 1])
-const overlay = ref<Overlay>(null)
 const defaultLocale = computed(() => props.deck.defaultLocale ?? 'zh-CN')
 const deckLocales = computed(() => (
   props.deck.locales?.length ? props.deck.locales : [defaultLocale.value]
 ))
-const dialog = ref<HTMLDialogElement>()
-const isFullscreen = ref(false)
-const toastMessage = ref('')
-let presenterChannel: BroadcastChannel | undefined
-let presenterWindow: Window | null = null
-let connectionTimer: ReturnType<typeof setTimeout> | undefined
-let toastTimer: ReturnType<typeof setTimeout> | undefined
 
-const overlayTitle = computed(() => ({
-  overview: t('app.overviewTitle'),
-  notes: t('app.notesTitle'),
-  help: t('app.helpTitle'),
-}[overlay.value ?? 'help']))
+const { toastMessage, showToast } = useToast()
+const { isFullscreen, toggleFullscreen, exitFullscreen, setAudienceExitHandler } = useFullscreen({
+  onError: (kind) => {
+    const message = t(kind === 'unsupported' ? 'app.fullscreenUnsupported' : 'app.fullscreenFailed')
+    if (isAudienceRole()) window.alert(message)
+    else showToast(message)
+  },
+})
+
+const {
+  role,
+  presenterAvailable,
+  presenterStarting,
+  presenterManual,
+  audienceConnected,
+  startPresenter,
+  closePresenterWindow,
+  endAudienceSession,
+} = usePresenterSession({
+  slideCount: () => props.deck.slides.length,
+  currentIndex,
+  locale,
+  locales,
+  goTo,
+  setLocale,
+  exitFullscreen,
+  t,
+})
+
+canSyncHash = () => role.value !== 'audience'
+isAudienceRole = () => role.value === 'audience'
+setAudienceExitHandler(() => endAudienceSession())
+
+const {
+  overlay,
+  overlayTitle,
+  dialog,
+  openOverlay,
+  closeOverlay,
+  onDialogClose,
+  onBackdropClick,
+} = useOverlayDialog({ t, role })
 
 watch(locale, () => updateLocation())
-
-const clearConnectionTimer = () => {
-  if (connectionTimer !== undefined) {
-    clearTimeout(connectionTimer)
-    connectionTimer = undefined
-  }
-}
-
-const presenterManual = ref(false)
-
-const closePresenterSession = () => {
-  clearConnectionTimer()
-  presenterChannel?.close()
-  presenterChannel = undefined
-  audienceConnected.value = false
-  presenterManual.value = false
-  sessionId.value = null
-}
-
-const closePresenterPopup = () => {
-  presenterWindow?.close()
-  presenterWindow = null
-}
-
-const postState = () => {
-  if (!presenterChannel) return
-  const message: PresenterMessage = {
-    type: 'state',
-    slideIndex: currentIndex.value,
-    locale: locale.value,
-  }
-  presenterChannel.postMessage(message)
-}
-
-const endAudienceSession = () => {
-  if (role.value !== 'audience') return
-  role.value = 'normal'
-  closePresenterPopup()
-  closePresenterSession()
-  if (document.fullscreenElement) {
-    void document.exitFullscreen().catch(() => undefined)
-  }
-}
-
-const handleAudienceMessage = (event: MessageEvent) => {
-  const message = event.data as PresenterMessage | undefined
-  if (!message || typeof message.type !== 'string') return
-
-  if (message.type === 'presenter-ready') {
-    audienceConnected.value = true
-    clearConnectionTimer()
-    postState()
-    const readyMessage: PresenterMessage = { type: 'audience-ready' }
-    presenterChannel?.postMessage(readyMessage)
-  } else if (message.type === 'state') {
-    if (
-      Number.isInteger(message.slideIndex)
-      && message.slideIndex >= 0
-      && message.slideIndex < props.deck.slides.length
-    ) {
-      goTo(message.slideIndex)
-    }
-    if (locales.includes(message.locale)) setLocale(message.locale)
-  } else if (message.type === 'exit') {
-    endAudienceSession()
-  }
-}
-
-const closePresenterWindow = (notifyAudience: boolean) => {
-  if (role.value !== 'presenter') return
-  if (notifyAudience) {
-    const exitMessage: PresenterMessage = { type: 'exit' }
-    presenterChannel?.postMessage(exitMessage)
-  }
-  role.value = 'normal'
-  closePresenterSession()
-  window.close()
-}
-
-const handlePresenterMessage = (event: MessageEvent) => {
-  const message = event.data as PresenterMessage | undefined
-  if (!message || typeof message.type !== 'string') return
-
-  if (message.type === 'audience-ready') {
-    audienceConnected.value = true
-    postState()
-  } else if (message.type === 'exit') {
-    closePresenterWindow(false)
-  }
-}
-
-const setupAudienceChannel = (id: string) => {
-  presenterChannel = createPresenterChannel(id)
-  presenterChannel.onmessage = handleAudienceMessage
-}
-
-const setupPresenterChannel = (id: string) => {
-  presenterChannel = createPresenterChannel(id)
-  presenterChannel.onmessage = handlePresenterMessage
-  const readyMessage: PresenterMessage = { type: 'presenter-ready' }
-  presenterChannel.postMessage(readyMessage)
-  postState()
-}
-
-const rollbackPresenter = async (failure: PresenterFailure) => {
-  role.value = 'normal'
-  closePresenterPopup()
-  closePresenterSession()
-  if (document.fullscreenElement) {
-    await document.exitFullscreen().catch(() => undefined)
-  }
-  window.alert(t(`app.presenterErrors.${failure}`))
-}
-
-const openPresenterPopup = (id: string, features: string) => {
-  try {
-    presenterWindow = window.open(
-      buildPresenterUrl(id, currentIndex.value),
-      `slidecraft-presenter-${id}`,
-      features,
-    )
-  } catch {
-    presenterWindow = null
-  }
-  if (!presenterWindow) throw new PresenterStartError('popup')
-}
-
-const watchPresenterConnection = () => {
-  connectionTimer = setTimeout(() => {
-    if (role.value === 'audience' && !audienceConnected.value) {
-      void rollbackPresenter('sync')
-    }
-  }, 8000)
-}
-
-const startManualPresenter = () => {
-  closePresenterPopup()
-  closePresenterSession()
-
-  const id = createPresenterSessionId()
-  sessionId.value = id
-  presenterManual.value = true
-  role.value = 'audience'
-  try {
-    setupAudienceChannel(id)
-  } catch {
-    throw new PresenterStartError('sync')
-  }
-
-  openPresenterPopup(id, 'popup=yes,width=1200,height=800')
-  watchPresenterConnection()
-}
-
-const startPresenter = async () => {
-  if (!presenterAvailable || presenterStarting.value || role.value !== 'normal') return
-  presenterStarting.value = true
-
-  try {
-    let details
-    try {
-      details = await requestScreenDetails()
-    } catch {
-      throw new PresenterStartError('permission')
-    }
-
-    if (details.screens.length < 2) throw new PresenterStartError('no-screen')
-    const presenterScreen = details.currentScreen
-    const audienceScreen = details.screens.find((screen) => (
-      screen !== presenterScreen && !screen.isInternal
-    )) ?? details.screens.find((screen) => screen !== presenterScreen)
-    if (!audienceScreen) throw new PresenterStartError('no-screen')
-
-    const id = createPresenterSessionId()
-    sessionId.value = id
-    role.value = 'audience'
-    try {
-      setupAudienceChannel(id)
-    } catch {
-      throw new PresenterStartError('sync')
-    }
-
-    try {
-      await requestFullscreenOnScreen(audienceScreen)
-    } catch {
-      throw new PresenterStartError('fullscreen')
-    }
-
-    const presenterFeatures = [
-      'popup=yes',
-      `left=${presenterScreen.availLeft}`,
-      `top=${presenterScreen.availTop}`,
-      `width=${presenterScreen.availWidth}`,
-      `height=${presenterScreen.availHeight}`,
-    ].join(',')
-    openPresenterPopup(id, presenterFeatures)
-    watchPresenterConnection()
-  } catch (error) {
-    let failure = error instanceof PresenterStartError ? error.failure : 'sync'
-    if (failure === 'permission' || failure === 'fullscreen') {
-      try {
-        startManualPresenter()
-        return
-      } catch (fallbackError) {
-        failure = fallbackError instanceof PresenterStartError ? fallbackError.failure : 'sync'
-      }
-    }
-    await rollbackPresenter(failure)
-  } finally {
-    presenterStarting.value = false
-  }
-}
-
-watch([currentIndex, locale], () => {
-  if (role.value === 'presenter') postState()
-})
-
-const openOverlay = (value: Exclude<Overlay, null>) => {
-  overlay.value = value
-}
-const closeOverlay = () => {
-  overlay.value = null
-}
-const onDialogClose = () => {
-  overlay.value = null
-}
-const onBackdropClick = (event: MouseEvent) => {
-  if (event.target === event.currentTarget) closeOverlay()
-}
-
-watch(overlay, async (value) => {
-  await nextTick()
-  if (!dialog.value) return
-  if (value && !dialog.value.open) dialog.value.showModal()
-  if (!value && dialog.value.open) dialog.value.close()
-})
-
-const showToast = (message: string) => {
-  clearTimeout(toastTimer)
-  toastMessage.value = message
-  toastTimer = setTimeout(() => {
-    toastMessage.value = ''
-  }, 1800)
-}
-
-const syncFullscreen = () => {
-  const wasFullscreen = isFullscreen.value
-  const isNowFullscreen = Boolean(document.fullscreenElement)
-  isFullscreen.value = isNowFullscreen
-
-  if (wasFullscreen && !isNowFullscreen && role.value === 'audience') {
-    role.value = 'normal'
-    const exitMessage: PresenterMessage = { type: 'exit' }
-    presenterChannel?.postMessage(exitMessage)
-    closePresenterPopup()
-    closePresenterSession()
-  }
-}
-const toggleFullscreen = async () => {
-  const reportFailure = (message: string) => {
-    if (role.value === 'audience') window.alert(message)
-    else showToast(message)
-  }
-
-  try {
-    if (document.fullscreenElement) {
-      await document.exitFullscreen()
-    } else if (document.documentElement.requestFullscreen) {
-      await document.documentElement.requestFullscreen()
-    } else {
-      reportFailure(t('app.fullscreenUnsupported'))
-    }
-  } catch {
-    reportFailure(t('app.fullscreenFailed'))
-  }
-}
 
 useDeckShortcuts(
   () => ({ role: role.value, overlay: overlay.value, slideCount: props.deck.slides.length }),
@@ -388,36 +128,6 @@ const jumpFromOverview = (index: number) => {
   goTo(index)
   closeOverlay()
 }
-
-const onBeforeUnload = () => {
-  if (role.value === 'presenter' || role.value === 'audience') {
-    const exitMessage: PresenterMessage = { type: 'exit' }
-    presenterChannel?.postMessage(exitMessage)
-  }
-}
-
-onMounted(() => {
-  document.addEventListener('fullscreenchange', syncFullscreen)
-  window.addEventListener('beforeunload', onBeforeUnload)
-
-  if (role.value === 'presenter' && sessionId.value) {
-    try {
-      setupPresenterChannel(sessionId.value)
-    } catch {
-      role.value = 'normal'
-      closePresenterSession()
-      window.alert(t('app.presenterErrors.sync'))
-      window.close()
-    }
-  }
-})
-onUnmounted(() => {
-  clearTimeout(toastTimer)
-  closePresenterSession()
-  presenterWindow = null
-  document.removeEventListener('fullscreenchange', syncFullscreen)
-  window.removeEventListener('beforeunload', onBeforeUnload)
-})
 </script>
 
 <template>

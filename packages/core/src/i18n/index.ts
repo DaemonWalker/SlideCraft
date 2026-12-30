@@ -1,15 +1,17 @@
-import { reactive, ref, watch } from 'vue'
-import { showcaseMessages } from './showcase'
-import type { DeckDefinition, Locale, MessageValue, SlideDefinition } from '../core/types'
+import { effectScope, reactive, ref, watch } from 'vue'
+import type { EffectScope } from 'vue'
+import { locales } from '../core/locales.ts'
+import type { Locale } from '../core/locales.ts'
+import type { DeckDefinition, MessageValue, SlideDefinition } from '../core/types'
+import { interpolateMessage, readMessageTree, resolveStringWithFallback } from './messageUtils.ts'
 
-export const locales = ['zh-CN', 'ja', 'en'] as const
-export type { Locale } from '../core/types'
+export { locales }
+export type { Locale } from '../core/locales.ts'
 export type { MessageValue } from '../core/types'
 
-type MessageTree = { [key: string]: MessageValue }
+export type MessageTree = { [key: string]: MessageValue }
 
 const zhCN: MessageTree = {
-  showcase: showcaseMessages['zh-CN'],
   decks: {},
   app: {
     subtitle: '组件化 HTML 幻灯片框架',
@@ -80,7 +82,6 @@ const zhCN: MessageTree = {
 }
 
 const ja: MessageTree = {
-  showcase: showcaseMessages.ja,
   decks: {},
   app: {
     subtitle: 'コンポーネント型 HTML プレゼンフレームワーク',
@@ -151,7 +152,6 @@ const ja: MessageTree = {
 }
 
 const en: MessageTree = {
-  showcase: showcaseMessages.en,
   decks: {},
   app: {
     subtitle: 'Component-driven HTML presentation framework',
@@ -237,7 +237,9 @@ const initialLocale = (): Locale => {
 
 const locale = ref<Locale>(initialLocale())
 
-watch(locale, (value) => {
+let localeScope: EffectScope | null = null
+
+const applyLocale = (value: Locale) => {
   if (typeof document !== 'undefined') {
     document.documentElement.lang = value
   }
@@ -248,57 +250,90 @@ watch(locale, (value) => {
       // Language switching still works when persistence is unavailable.
     }
   }
-}, { immediate: true })
-
-export const readMessage = (path: string, language: Locale): MessageValue | undefined => {
-  const value = path.split('.').reduce<MessageValue | undefined>((node, key) => {
-    if (node && typeof node === 'object' && !Array.isArray(node)) {
-      return (node as { [key: string]: MessageValue })[key]
-    }
-    return undefined
-  }, messages[language])
-  return value
 }
+
+const ensureLocaleSync = () => {
+  if (localeScope) return
+  if (typeof window === 'undefined' || typeof document === 'undefined') return
+  localeScope = effectScope(true)
+  localeScope.run(() => {
+    watch(locale, applyLocale, { immediate: true })
+  })
+}
+
+export const readMessage = (path: string, language: Locale): MessageValue | undefined => (
+  readMessageTree(messages[language], path) as MessageValue | undefined
+)
 
 export const getDeckDefaultLocale = (deck: DeckDefinition): Locale => deck.defaultLocale ?? 'zh-CN'
 
 export const getDeckLocales = (deck: DeckDefinition): Locale[] => (
-  deck.locales ? [...deck.locales] : [getDeckDefaultLocale(deck)]
+  deck.locales?.length ? [...deck.locales] : [getDeckDefaultLocale(deck)]
 )
 
 export const getDeckMessageRoot = (deckOrId: DeckDefinition | string): string => (
   `decks.${typeof deckOrId === 'string' ? deckOrId : deckOrId.id}`
 )
 
+const RESERVED_NAMESPACES = new Set(['app', 'decks', '__proto__', 'constructor', 'prototype'])
+
+const isPlainObject = (value: unknown): value is MessageTree => {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  const prototype = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
+export function registerMessages(namespace: string, namespaceMessages: Partial<Record<Locale, unknown>>): void {
+  if (typeof namespace !== 'string' || !namespace.trim() || namespace.includes('.')) {
+    throw new Error(`[SlideCraft] Invalid message namespace "${String(namespace)}": expected a non-empty string without ".".`)
+  }
+  if (RESERVED_NAMESPACES.has(namespace)) {
+    throw new Error(`[SlideCraft] Message namespace "${namespace}" is reserved or unsafe and cannot be registered.`)
+  }
+  for (const language of locales) {
+    const entry = namespaceMessages?.[language]
+    if (isPlainObject(entry)) {
+      messages[language][namespace] = { ...entry }
+    } else {
+      delete messages[language][namespace]
+    }
+  }
+}
+
 export function registerDeckMessages(deck: DeckDefinition): void {
-  const defaultLocale = getDeckDefaultLocale(deck)
   for (const language of locales) {
     const root = messages[language].decks as MessageTree
-    const deckMessages = deck.messages[language] ?? deck.messages[defaultLocale]
+    const deckMessages = deck.messages[language]
     const slides: { [key: string]: MessageValue } = {}
+    let hasSlideContent = false
     for (const slide of deck.slides) {
-      const content = slide.content[language] ?? slide.content[defaultLocale]
-      if (content !== undefined) slides[slide.id] = content as MessageValue
+      const content = slide.content[language]
+      if (content !== undefined) {
+        slides[slide.id] = content as MessageValue
+        hasSlideContent = true
+      }
     }
-    if (deckMessages === undefined) {
+    if (deckMessages === undefined && !hasSlideContent) {
       delete root[deck.id]
       continue
     }
     root[deck.id] = {
-      ...(deckMessages as MessageValue as { [key: string]: MessageValue }),
+      ...(deckMessages ? (deckMessages as unknown as { [key: string]: MessageValue }) : {}),
       slides,
     } as MessageValue
   }
 }
 
 export function useI18n() {
+  ensureLocaleSync()
+
   const t = (path: string, params: Record<string, string | number> = {}) => {
-    const value = readMessage(path, locale.value) ?? readMessage(path, 'zh-CN')
-    if (typeof value !== 'string') return path
-    return Object.entries(params).reduce(
-      (text, [key, replacement]) => text.split(`{${key}}`).join(String(replacement)),
-      value,
-    )
+    const value = resolveStringWithFallback([
+      readMessage(path, locale.value),
+      readMessage(path, 'zh-CN'),
+    ])
+    if (value === undefined) return path
+    return interpolateMessage(value, params)
   }
 
   const tm = <T>(path: string): T => {
@@ -315,24 +350,23 @@ export function useDeckContent(deck: DeckDefinition) {
   const defaultLocale = getDeckDefaultLocale(deck)
   const root = getDeckMessageRoot(deck)
 
-  const resolve = (path: string): MessageValue | undefined => {
-    const fullPath = path ? `${root}.${path}` : root
-    return readMessage(fullPath, locale.value) ?? readMessage(fullPath, defaultLocale)
-  }
+  const fullPath = (path: string) => (path ? `${root}.${path}` : root)
+  const resolveString = (path: string): string | undefined => (
+    resolveStringWithFallback([
+      readMessage(fullPath(path), locale.value),
+      readMessage(fullPath(path), defaultLocale),
+    ])
+  )
 
   const deckT = (path = 'title', params: Record<string, string | number> = {}): string => {
-    const value = resolve(path)
-    if (typeof value !== 'string') return ''
-    return Object.entries(params).reduce(
-      (text, [key, replacement]) => text.split(`{${key}}`).join(String(replacement)),
-      value,
-    )
+    const value = resolveString(path)
+    if (value === undefined) return ''
+    return interpolateMessage(value, params)
   }
 
   const slideText = (slideOrId: SlideDefinition | string, field: string): string => {
     const id = typeof slideOrId === 'string' ? slideOrId : slideOrId.id
-    const value = resolve(`slides.${id}.${field}`)
-    return typeof value === 'string' ? value : ''
+    return resolveString(`slides.${id}.${field}`) ?? ''
   }
 
   return {

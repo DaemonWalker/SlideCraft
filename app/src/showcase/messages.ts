@@ -1,10 +1,18 @@
-import type { Locale } from './index'
+import type { Locale } from '@slidecraft/core'
 
-type MessageValue = string | number | boolean | MessageValue[] | { [key: string]: MessageValue }
-type MessageTree = { [key: string]: MessageValue }
+type WidenMessages<T> = T extends string
+  ? string
+  : T extends number
+    ? number
+    : T extends boolean
+      ? boolean
+      : T extends ReadonlyArray<infer U>
+        ? Array<WidenMessages<U>>
+        : T extends object
+          ? { [K in keyof T]: WidenMessages<T[K]> }
+          : T
 
-export const showcaseMessages: Record<Locale, MessageTree> = {
-  'zh-CN': {
+const zhMessages = {
     title: '组件库',
     subtitle: '在真实幻灯片画布中浏览、测试并复用每一个组件。',
     sectionSwitch: '展示内容切换',
@@ -229,8 +237,11 @@ export const showcaseMessages: Record<Locale, MessageTree> = {
       typewriterFullText: '今天天气不错，我们一起去公园散步。',
       typewriterNote: '每一轮只新增一个片段，最新 token 短暂高亮后融入正文，随后继续预测下一个。',
     },
-  },
-  ja: {
+  }
+
+type ShowcaseShape = WidenMessages<typeof zhMessages>
+
+const jaMessages: ShowcaseShape = {
     title: 'コンポーネントライブラリ',
     subtitle: '実際のスライドキャンバスで各コンポーネントを確認し、再利用できます。',
     sectionSwitch: '表示内容の切り替え',
@@ -455,8 +466,9 @@ export const showcaseMessages: Record<Locale, MessageTree> = {
       typewriterFullText: '今日はいい天気ですね。一緒に公園を散歩しましょう。',
       typewriterNote: '1 ラウンドで 1 つの断片だけを追加し、最新トークンは一時的に強調された後、本文になじみます。',
     },
-  },
-  en: {
+  }
+
+const enMessages: ShowcaseShape = {
     title: 'Component library',
     subtitle: 'Explore, test, and reuse every component on a real slide canvas.',
     sectionSwitch: 'Showcase section',
@@ -681,5 +693,10 @@ export const showcaseMessages: Record<Locale, MessageTree> = {
       typewriterFullText: 'The weather is nice today, so we decide to take a walk in the park.',
       typewriterNote: 'Each round appends one fragment. The newest token is highlighted briefly, then blends into the sentence.',
     },
-  },
+  }
+
+export const showcaseMessages: Record<Locale, ShowcaseShape> = {
+  'zh-CN': zhMessages,
+  ja: jaMessages,
+  en: enMessages,
 }

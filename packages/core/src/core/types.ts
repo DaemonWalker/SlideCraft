@@ -1,10 +1,11 @@
 import type { Component } from 'vue'
+import type { Locale as LocaleType } from './locales'
 
 export type DeckTheme = 'default' | 'engineering-blueprint'
 
 export type SlideDensity = 'auto' | 'low' | 'regular' | 'full'
 
-export type Locale = 'zh-CN' | 'ja' | 'en'
+export type Locale = LocaleType
 
 export type MessageValue =
   | string

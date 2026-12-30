@@ -17,10 +17,12 @@ export {
   useI18n,
   useDeckContent,
   registerDeckMessages,
+  registerMessages,
   getDeckDefaultLocale,
   getDeckLocales,
   getDeckMessageRoot,
 } from './i18n'
+export type { MessageTree } from './i18n'
 
 export type {
   DeckDefinition,

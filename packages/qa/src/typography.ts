@@ -45,6 +45,7 @@ export interface TypographyUserConfig {
 }
 
 export interface ResolvedTypographyOptions {
+  enabled?: boolean
   scopeSelector: string
   allowedFontWeights: number[]
   minFontSize: number
@@ -60,6 +61,7 @@ export function resolveTypographyOptions(
   const presetName = overrides.preset ?? config.preset
   const preset = presetName === 'engineering-blueprint' ? engineeringBlueprintTypographyProfile : undefined
   return {
+    enabled: isTypographyEnabled(config, overrides.enabled),
     scopeSelector: config.scopeSelector ?? preset?.scopeSelector ?? '[data-slidecraft-canvas]',
     allowedFontWeights: config.allowedFontWeights ?? [...(preset?.allowedFontWeights ?? [400, 500, 600, 700, 800])],
     minFontSize: config.minFontSize ?? preset?.minFontSize ?? 20,
