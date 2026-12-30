@@ -64,7 +64,7 @@ cd packages/core && npm run typecheck               # 直接检查包自身
 
 ## 在线组件库
 
-GitHub Pages 展示站：[https://daemonwalker.github.io/SlideCraft/](https://daemonwalker.github.io/SlideCraft/)。可浏览全部布局与内容组件，查看真实画布预览、Props、Slots 和示例代码，并切换中文、日文和英文。
+GitHub Pages 展示站：[https://daemonwalker.github.io/SlideCraft/](https://daemonwalker.github.io/SlideCraft/)。可浏览全部布局与内容组件，查看真实画布预览、Props、Slots 和示例代码，并切换中文、日文和英文。左侧顶部切换到 **Blueprint 主题**（深链接 `#/blueprint` 或 `#/blueprint/<slideId>`）可直接预览内置 9 页工程蓝图骨架。
 
 本地启动展示站或生成 Pages 构建：
 
@@ -122,7 +122,8 @@ npm run build:pages           # 根目录转发到 app：typecheck + vite build 
 依赖方向是单向的：
 
 ```text
-decks/*、app/src/showcase、templates、外部课件 ──> @slidecraft/core（公共入口）
+decks/*、templates、外部课件 ──> @slidecraft/core（公共入口）
+app/src/showcase（展示站） ──> @slidecraft/core（公共入口）、decks/blueprint（Blueprint 主题预览）
 app/src/main.ts（开发组装层） ──> decks/demo、decks/blueprint、@slidecraft/core、showcase/ShowcaseApp.vue
 @slidecraft/qa（Node-only） ──X──> 不 import core 运行时；只通过 http:// / file:// URL 在 Edge 中操作课件（仅模块图守卫供 vite.config.ts 使用）
 @slidecraft/core ──X──> 禁止反向依赖 decks、app、ShowcaseApp、@slidecraft/qa、Playwright

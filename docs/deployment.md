@@ -140,7 +140,7 @@ npm run check:offline    # build:offline 后 file:// + offline:true 检查
 ## 本地预览与 GitHub Pages
 
 - `npm run dev` / `npm run preview` 仅用于人工预览，QA 默认不依赖它们。开发服务器默认 7100 端口（占用时顺延），QA 内置临时 server 使用系统分配端口（不会与 7100 冲突）。
-- 在线组件库：https://daemonwalker.github.io/SlideCraft/ 。源码在 `app/src/showcase/`，`npm run build:pages` 使用 Vite `showcase` 模式动态挂载 `ShowcaseApp`；普通 `npm run build` 模块图不含展示站代码。
+- 在线组件库：https://daemonwalker.github.io/SlideCraft/ 。源码在 `app/src/showcase/`，`npm run build:pages` 使用 Vite `showcase` 模式动态挂载 `ShowcaseApp`；普通 `npm run build` 模块图不含展示站代码。展示站侧栏顶部可切换「组件库 / Blueprint 主题」，蓝图视图通过 `SlideViewport` + `DeckSlide` 内嵌 `decks/blueprint` 的 9 页骨架，支持 `#/blueprint/<slideId>` 深链接与中、日、英切换。
 - CI 工作流 `.github/workflows/pages.yml` 在根目录 `npm ci` 后运行 `npm run build:pages --workspace slidecraft-vue`（Node 24），上传 `app/dist` 到 Pages。首次部署需在 Settings → Pages 将 Source 设为 GitHub Actions。
 
 ## 离线验收清单

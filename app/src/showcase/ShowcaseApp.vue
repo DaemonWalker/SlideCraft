@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, GitBranch, Layers, Search, X } from '@lucide/vue'
-import { LanguagePicker, SlideViewport, useI18n } from '@slidecraft/core'
+import { DeckSlide, LanguagePicker, SlideViewport, registerDeckMessages, useI18n } from '@slidecraft/core'
+import type { SlideDefinition } from '@slidecraft/core'
+import { blueprintDeck } from '../../../decks/blueprint'
 import ComponentExample from './ComponentExample.vue'
 import { componentCatalog, componentCategories, findComponent } from './catalog'
 import type { ComponentCategory } from './catalog'
@@ -25,7 +27,20 @@ const idFromHash = () => {
   return match && findComponent(match[1]) ? match[1] : undefined
 }
 
+type ShowcaseView = 'components' | 'blueprint'
+
+const blueprintHashMatch = (hash: string) => hash.match(/^#\/blueprint(?:\/([a-z0-9-]+))?$/)
+const blueprintSlideFromHash = () => {
+  const match = blueprintHashMatch(window.location.hash)
+  return match ? blueprintDeck.slides.find((slide) => slide.id === match[1]) ?? blueprintDeck.slides[0] : undefined
+}
+
+registerDeckMessages(blueprintDeck)
+
+const initialBlueprintSlide = blueprintSlideFromHash()
+const activeView = ref<ShowcaseView>(initialBlueprintSlide ? 'blueprint' : 'components')
 const selectedId = ref(idFromHash() ?? componentCatalog[0].id)
+const selectedSlideId = ref(initialBlueprintSlide?.id ?? blueprintDeck.slides[0].id)
 const selected = computed(() => findComponent(selectedId.value) ?? componentCatalog[0])
 const selectedIndex = computed(() => componentCatalog.findIndex((item) => item.id === selected.value.id))
 const previousComponent = computed(() => componentCatalog[(selectedIndex.value - 1 + componentCatalog.length) % componentCatalog.length])
@@ -56,18 +71,74 @@ const componentsInCategory = (category: ComponentCategory) => {
   return filteredComponents.value.filter((item) => item.category === category)
 }
 
+const blueprintDefaultLocale = blueprintDeck.defaultLocale ?? 'zh-CN'
+const selectedBlueprintSlide = computed(() =>
+  blueprintDeck.slides.find((slide) => slide.id === selectedSlideId.value) ?? blueprintDeck.slides[0],
+)
+const blueprintSlideIndex = computed(() =>
+  blueprintDeck.slides.findIndex((slide) => slide.id === selectedBlueprintSlide.value.id),
+)
+const previousBlueprintSlide = computed(() =>
+  blueprintDeck.slides[(blueprintSlideIndex.value - 1 + blueprintDeck.slides.length) % blueprintDeck.slides.length],
+)
+const nextBlueprintSlide = computed(() =>
+  blueprintDeck.slides[(blueprintSlideIndex.value + 1) % blueprintDeck.slides.length],
+)
+const blueprintSlideTitle = (slide: SlideDefinition) =>
+  slide.content[locale.value]?.title ?? slide.content[blueprintDefaultLocale]?.title ?? slide.id
+const selectedBlueprintTitle = computed(() => blueprintSlideTitle(selectedBlueprintSlide.value))
+const selectedBlueprintNotes = computed(() =>
+  selectedBlueprintSlide.value.content[locale.value]?.notes
+  ?? selectedBlueprintSlide.value.content[blueprintDefaultLocale]?.notes
+  ?? '',
+)
+const selectedBlueprintSourceUrl = computed(() =>
+  `${repositoryUrl}/blob/main/decks/blueprint/slides/${selectedBlueprintSlide.value.id}/Slide.vue`,
+)
+const blueprintRepositoryUrl = `${repositoryUrl}/tree/main/decks/blueprint`
+const blueprintUsageCode = `import { defineDeck } from '@slidecraft/core'
+import slideCover from './slides/cover'
+import messages from './messages'
+
+export default defineDeck({
+  id: 'blueprint',
+  theme: 'engineering-blueprint',
+  defaultLocale: 'zh-CN',
+  locales: ['zh-CN', 'ja', 'en'],
+  messages,
+  slides: [slideCover],
+})`
+
 const updateTitle = () => {
-  document.title = `${selected.value.name} · SlideCraft ${t('showcase.title')}`
+  const pageName = activeView.value === 'blueprint' ? selectedBlueprintTitle.value : selected.value.name
+  document.title = `${pageName} · SlideCraft ${t('showcase.title')}`
 }
 
 const syncFromHash = () => {
-  selectedId.value = idFromHash() ?? componentCatalog[0].id
+  const blueprintSlide = blueprintSlideFromHash()
+  activeView.value = blueprintSlide ? 'blueprint' : 'components'
+  if (blueprintSlide) selectedSlideId.value = blueprintSlide.id
+  else selectedId.value = idFromHash() ?? componentCatalog[0].id
 }
 
 const selectComponent = (id: string) => {
-  if (id === selectedId.value) return
+  const changed = activeView.value !== 'components' || id !== selectedId.value
+  activeView.value = 'components'
   selectedId.value = id
-  window.history.pushState(null, '', `#/components/${id}`)
+  if (changed) window.history.pushState(null, '', `#/components/${id}`)
+}
+
+const selectBlueprintSlide = (id: string) => {
+  const changed = activeView.value !== 'blueprint' || id !== selectedSlideId.value
+  activeView.value = 'blueprint'
+  selectedSlideId.value = id
+  if (changed) window.history.pushState(null, '', `#/blueprint/${id}`)
+}
+
+const selectView = (view: ShowcaseView) => {
+  if (view === activeView.value) return
+  if (view === 'blueprint') selectBlueprintSlide(selectedSlideId.value)
+  else selectComponent(selectedId.value)
 }
 
 const copyCurrentLink = () => copyText(window.location.href, 'link')
@@ -88,11 +159,14 @@ const copyText = async (text: string, kind: 'code' | 'link') => {
   }, 2000)
 }
 
-watch([locale, selectedId], updateTitle, { immediate: true })
+watch([locale, activeView, selectedId, selectedSlideId], updateTitle, { immediate: true })
 
 onMounted(() => {
   document.body.classList.add('showcase-page')
-  if (!idFromHash()) window.history.replaceState(null, '', `#/components/${selectedId.value}`)
+  const canonicalHash = activeView.value === 'blueprint'
+    ? `#/blueprint/${selectedSlideId.value}`
+    : `#/components/${selectedId.value}`
+  window.history.replaceState(null, '', canonicalHash)
   window.addEventListener('hashchange', syncFromHash)
 })
 
@@ -126,46 +200,90 @@ onUnmounted(() => {
 
     <div class="showcase-layout">
       <aside class="showcase-sidebar">
-        <div class="showcase-search">
-          <label class="sr-only" for="component-search">{{ t('showcase.search') }}</label>
-          <Search :size="18" aria-hidden="true" />
-          <input
-            id="component-search"
-            v-model="query"
-            type="search"
-            :placeholder="t('showcase.searchPlaceholder')"
-            autocomplete="off"
-          />
-          <button v-if="query" type="button" :aria-label="t('showcase.clearSearch')" :title="t('showcase.clearSearch')" @click="query = ''">
-            <X :size="16" aria-hidden="true" />
+        <div class="showcase-mode-switch" role="group" :aria-label="t('showcase.sectionSwitch')">
+          <button
+            type="button"
+            class="showcase-mode-switch__button"
+            :class="{ 'showcase-mode-switch__button--active': activeView === 'components' }"
+            :aria-pressed="activeView === 'components'"
+            @click="selectView('components')"
+          >
+            {{ t('showcase.componentsTab') }}
+          </button>
+          <button
+            type="button"
+            class="showcase-mode-switch__button"
+            :class="{ 'showcase-mode-switch__button--active': activeView === 'blueprint' }"
+            :aria-pressed="activeView === 'blueprint'"
+            @click="selectView('blueprint')"
+          >
+            {{ t('showcase.blueprintTab') }}
           </button>
         </div>
-        <div class="showcase-sidebar__count">
-          {{ t('showcase.componentCount', { count: filteredComponents.length }) }}
-        </div>
-        <nav class="showcase-nav" :aria-label="t('showcase.navigation')">
-          <section v-for="category in componentCategories" :key="category" class="showcase-nav__group">
-            <template v-if="componentsInCategory(category).length">
-              <h2>{{ t(`showcase.categories.${category}`) }}</h2>
+        <template v-if="activeView === 'components'">
+          <div class="showcase-search">
+            <label class="sr-only" for="component-search">{{ t('showcase.search') }}</label>
+            <Search :size="18" aria-hidden="true" />
+            <input
+              id="component-search"
+              v-model="query"
+              type="search"
+              :placeholder="t('showcase.searchPlaceholder')"
+              autocomplete="off"
+            />
+            <button v-if="query" type="button" :aria-label="t('showcase.clearSearch')" :title="t('showcase.clearSearch')" @click="query = ''">
+              <X :size="16" aria-hidden="true" />
+            </button>
+          </div>
+          <div class="showcase-sidebar__count">
+            {{ t('showcase.componentCount', { count: filteredComponents.length }) }}
+          </div>
+          <nav class="showcase-nav" :aria-label="t('showcase.navigation')">
+            <section v-for="category in componentCategories" :key="category" class="showcase-nav__group">
+              <template v-if="componentsInCategory(category).length">
+                <h2>{{ t(`showcase.categories.${category}`) }}</h2>
+                <button
+                  v-for="item in componentsInCategory(category)"
+                  :key="item.id"
+                  class="showcase-nav__item"
+                  :class="{ 'showcase-nav__item--active': item.id === selected.id }"
+                  type="button"
+                  :aria-current="item.id === selected.id ? 'page' : undefined"
+                  @click="selectComponent(item.id)"
+                >
+                  <span>{{ item.name }}</span>
+                  <ChevronRight :size="15" aria-hidden="true" />
+                </button>
+              </template>
+            </section>
+            <p v-if="!filteredComponents.length" class="showcase-nav__empty">{{ t('showcase.noResults') }}</p>
+          </nav>
+        </template>
+        <template v-else>
+          <div class="showcase-sidebar__count">
+            {{ t('showcase.blueprint.slideCount', { count: blueprintDeck.slides.length }) }}
+          </div>
+          <nav class="showcase-nav" :aria-label="t('showcase.blueprint.navigation')">
+            <section class="showcase-nav__group">
+              <h2>{{ t('showcase.blueprint.pageSkeletons') }}</h2>
               <button
-                v-for="item in componentsInCategory(category)"
-                :key="item.id"
+                v-for="slide in blueprintDeck.slides"
+                :key="slide.id"
                 class="showcase-nav__item"
-                :class="{ 'showcase-nav__item--active': item.id === selected.id }"
+                :class="{ 'showcase-nav__item--active': slide.id === selectedBlueprintSlide.id }"
                 type="button"
-                :aria-current="item.id === selected.id ? 'page' : undefined"
-                @click="selectComponent(item.id)"
+                :aria-current="slide.id === selectedBlueprintSlide.id ? 'page' : undefined"
+                @click="selectBlueprintSlide(slide.id)"
               >
-                <span>{{ item.name }}</span>
+                <span>{{ blueprintSlideTitle(slide) }}</span>
                 <ChevronRight :size="15" aria-hidden="true" />
               </button>
-            </template>
-          </section>
-          <p v-if="!filteredComponents.length" class="showcase-nav__empty">{{ t('showcase.noResults') }}</p>
-        </nav>
+            </section>
+          </nav>
+        </template>
       </aside>
 
-      <main class="showcase-main">
+      <main v-if="activeView === 'components'" class="showcase-main">
         <section class="showcase-intro" aria-labelledby="component-title">
           <div>
             <span class="showcase-intro__category">{{ t(`showcase.categories.${selected.category}`) }}</span>
@@ -306,6 +424,92 @@ onUnmounted(() => {
           </button>
           <button type="button" @click="selectComponent(nextComponent.id)">
             <span><small>{{ t('showcase.next') }}</small><strong>{{ nextComponent.name }}</strong></span>
+            <ChevronRight :size="18" aria-hidden="true" />
+          </button>
+        </nav>
+      </main>
+
+      <main v-else class="showcase-main">
+        <section class="showcase-intro" aria-labelledby="blueprint-title">
+          <div>
+            <span class="showcase-intro__category">{{ t('showcase.blueprint.eyebrow') }}</span>
+            <h1 id="blueprint-title">{{ t('showcase.blueprint.title') }}</h1>
+            <p>{{ selectedBlueprintNotes }}</p>
+          </div>
+          <button class="showcase-link-button" type="button" :aria-label="t('showcase.copyLink')" @click="copyCurrentLink">
+            <Check v-if="copiedKind === 'link'" :size="16" aria-hidden="true" />
+            <Copy v-else :size="16" aria-hidden="true" />
+            <span>{{ copiedKind === 'link' ? t('showcase.copied') : failedKind === 'link' ? t('showcase.copyFailed') : t('showcase.copyLink') }}</span>
+          </button>
+        </section>
+
+        <section class="showcase-panel showcase-preview" aria-labelledby="blueprint-preview-title">
+          <header class="showcase-panel__header showcase-panel__header--inline">
+            <div>
+              <h2 id="blueprint-preview-title">{{ selectedBlueprintTitle }} · {{ t('showcase.preview') }}</h2>
+              <p>{{ t('showcase.blueprint.previewHint') }}</p>
+            </div>
+            <div class="showcase-preview__options">
+              <code class="showcase-theme-badge">theme: '{{ blueprintDeck.theme }}'</code>
+              <span class="showcase-blueprint-counter">{{ blueprintSlideIndex + 1 }} / {{ blueprintDeck.slides.length }}</span>
+            </div>
+          </header>
+          <div class="showcase-preview__stage">
+            <SlideViewport theme="engineering-blueprint">
+              <DeckSlide
+                :key="selectedBlueprintSlide.id"
+                :deck="blueprintDeck"
+                :slide="selectedBlueprintSlide"
+              />
+            </SlideViewport>
+          </div>
+        </section>
+
+        <div class="showcase-details">
+          <section class="showcase-panel showcase-usage" aria-labelledby="blueprint-usage-title">
+            <header class="showcase-panel__header showcase-panel__header--inline">
+              <h2 id="blueprint-usage-title">{{ t('showcase.usage') }}</h2>
+              <button class="showcase-icon-button" type="button" :aria-label="t('showcase.copyCode')" :title="t('showcase.copyCode')" @click="copyText(blueprintUsageCode, 'code')">
+                <Check v-if="copiedKind === 'code'" :size="16" aria-hidden="true" />
+                <Copy v-else :size="16" aria-hidden="true" />
+                <span>{{ copiedKind === 'code' ? t('showcase.copied') : failedKind === 'code' ? t('showcase.copyFailed') : t('showcase.copyCode') }}</span>
+              </button>
+            </header>
+            <pre class="showcase-code"><code>{{ blueprintUsageCode }}</code></pre>
+          </section>
+
+          <section class="showcase-panel showcase-api" aria-labelledby="blueprint-about-title">
+            <header class="showcase-panel__header">
+              <h2 id="blueprint-about-title">{{ t('showcase.blueprint.aboutTitle') }}</h2>
+            </header>
+            <div class="showcase-api__section">
+              <h3>{{ t('showcase.blueprint.pointsTitle') }}</h3>
+              <ul class="showcase-theme-points">
+                <li>{{ t('showcase.blueprint.point1') }}</li>
+                <li>{{ t('showcase.blueprint.point2') }}</li>
+                <li>{{ t('showcase.blueprint.point3') }}</li>
+              </ul>
+            </div>
+            <a class="showcase-source-link" :href="selectedBlueprintSourceUrl" target="_blank" rel="noreferrer">
+              <GitBranch :size="16" aria-hidden="true" />
+              {{ t('showcase.blueprint.viewSlideSource') }}
+              <ExternalLink :size="14" aria-hidden="true" />
+            </a>
+            <a class="showcase-source-link" :href="blueprintRepositoryUrl" target="_blank" rel="noreferrer">
+              <GitBranch :size="16" aria-hidden="true" />
+              {{ t('showcase.blueprint.viewThemeSource') }}
+              <ExternalLink :size="14" aria-hidden="true" />
+            </a>
+          </section>
+        </div>
+
+        <nav class="showcase-pagination" :aria-label="t('showcase.blueprint.navigation')">
+          <button type="button" @click="selectBlueprintSlide(previousBlueprintSlide.id)">
+            <ChevronLeft :size="18" aria-hidden="true" />
+            <span><small>{{ t('showcase.blueprint.previous') }}</small><strong>{{ blueprintSlideTitle(previousBlueprintSlide) }}</strong></span>
+          </button>
+          <button type="button" @click="selectBlueprintSlide(nextBlueprintSlide.id)">
+            <span><small>{{ t('showcase.blueprint.next') }}</small><strong>{{ blueprintSlideTitle(nextBlueprintSlide) }}</strong></span>
             <ChevronRight :size="18" aria-hidden="true" />
           </button>
         </nav>
@@ -464,6 +668,36 @@ onUnmounted(() => {
   display: grid;
   flex: none;
   place-items: center;
+}
+
+.showcase-mode-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--surface-muted);
+}
+
+.showcase-mode-switch__button {
+  min-height: 34px;
+  padding: 6px 8px;
+  border-radius: var(--radius-control);
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.showcase-mode-switch__button:hover {
+  color: var(--accent);
+}
+
+.showcase-mode-switch__button--active {
+  color: var(--accent);
+  background: var(--surface-slide);
+  box-shadow: 0 1px 3px oklch(0.25 0.055 240 / 0.12);
 }
 
 .showcase-sidebar__count {
@@ -680,6 +914,33 @@ onUnmounted(() => {
   background: oklch(0.935 0.014 235 / 0.72);
 }
 
+.showcase-theme-badge {
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  color: var(--accent);
+  background: var(--surface-accent);
+  font-family: var(--font-code);
+  font-size: 11px;
+}
+
+.showcase-blueprint-counter {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  color: var(--ink-muted);
+  font-family: var(--font-code);
+  font-size: 12px;
+}
+
+.showcase-theme-points {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
 .showcase-details {
   display: grid;
   margin-top: 24px;
@@ -881,6 +1142,10 @@ onUnmounted(() => {
     max-height: none;
     margin-bottom: 26px;
     overflow: visible;
+  }
+
+  .showcase-mode-switch {
+    margin-bottom: 14px;
   }
 
   .showcase-sidebar__count {

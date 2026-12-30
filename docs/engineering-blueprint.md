@@ -36,7 +36,9 @@ export const myCourse = defineDeck({
 
 仓库内置了一套 9 页的工程蓝图示例课件，目录为 `decks/blueprint/`，完整覆盖封面、目录、章节、标准讲解、架构、对比、表格、代码和实践骨架，并提供中、日、英三份文案（每页 `content` 与 `messages.ts`）。
 
-开发模式下直接打开以下地址即可预览，无需修改 `App.vue`：
+在线 GitHub Pages 展示站也可直接预览这 9 页骨架（无需本地服务）：打开 https://daemonwalker.github.io/SlideCraft/#/blueprint ，或在展示站左侧顶部切换到「Blueprint 主题」；支持逐页深链接（如 `#/blueprint/architecture`）与中、日、英文案切换。
+
+开发模式下也可直接打开以下地址进入完整课件外壳预览，无需修改 `App.vue`：
 
 ```text
 http://localhost:7100/?deck=blueprint
