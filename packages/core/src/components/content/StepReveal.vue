@@ -195,7 +195,7 @@ defineExpose({ next: nextStep, previous: previousStep, reset })
 }
 
 .step-reveal__before {
-  color: var(--ink);
+  color: var(--panel-ink);
   font-size: 24px;
   font-weight: 650;
   line-height: 1.45;
@@ -213,9 +213,9 @@ defineExpose({ next: nextStep, previous: previousStep, reset })
   align-items: flex-start;
   gap: 18px;
   padding: 20px 24px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--panel-border);
   border-radius: var(--radius-panel);
-  background: var(--surface-muted);
+  background: var(--panel-muted-bg);
   opacity: 0;
   visibility: hidden;
   transform: translateY(14px);
@@ -230,17 +230,17 @@ defineExpose({ next: nextStep, previous: previousStep, reset })
 }
 
 .step-reveal__step--current {
-  border-color: var(--accent);
-  background: var(--surface-accent);
-  box-shadow: inset 4px 0 0 var(--accent);
+  border-color: var(--panel-accent);
+  background: var(--panel-active-bg);
+  box-shadow: inset 4px 0 0 var(--panel-accent);
 }
 
 .step-reveal__number {
   flex: none;
   padding: 3px 10px;
   border-radius: 999px;
-  color: var(--on-dark);
-  background: var(--accent);
+  color: var(--panel-on-accent);
+  background: var(--panel-accent);
   font-family: var(--font-code);
   font-size: 15px;
   font-weight: 700;
@@ -253,24 +253,24 @@ defineExpose({ next: nextStep, previous: previousStep, reset })
 
 .step-reveal__title {
   display: block;
-  color: var(--ink);
+  color: var(--panel-ink);
   font-size: 25px;
   line-height: 1.35;
 }
 
 .step-reveal__description {
   margin-top: 6px;
-  color: var(--ink-muted);
+  color: var(--panel-muted-ink);
   font-size: 19px;
   line-height: 1.5;
 }
 
 .step-reveal__after {
   padding: 20px 26px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--panel-border);
   border-radius: var(--radius-panel);
-  color: var(--ink-muted);
-  background: var(--surface-muted);
+  color: var(--panel-muted-ink);
+  background: var(--panel-muted-bg);
   font-size: 21px;
   line-height: 1.55;
   opacity: 0;
@@ -300,34 +300,34 @@ defineExpose({ next: nextStep, previous: previousStep, reset })
   justify-content: center;
   gap: 6px;
   padding: 8px 18px;
-  border: 1px solid var(--line-strong);
+  border: 1px solid var(--panel-control-border);
   border-radius: var(--radius-control);
-  color: var(--ink);
-  background: var(--surface-slide);
+  color: var(--panel-ink);
+  background: var(--panel-bg);
   font-size: 17px;
   font-weight: 600;
 }
 
 .step-reveal__button:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--panel-accent);
+  color: var(--panel-accent);
 }
 
 .step-reveal__button--primary {
-  border-color: var(--accent);
-  color: var(--on-dark);
-  background: var(--accent);
+  border-color: var(--panel-accent);
+  color: var(--panel-on-accent);
+  background: var(--panel-accent);
 }
 
 .step-reveal__button--primary:hover:not(:disabled) {
-  color: var(--on-dark);
-  background: var(--accent);
+  color: var(--panel-on-accent);
+  background: var(--panel-accent);
   filter: brightness(0.94);
 }
 
 .step-reveal__progress {
   min-width: 64px;
-  color: var(--ink-muted);
+  color: var(--panel-muted-ink);
   font-family: var(--font-code);
   font-size: 16px;
   text-align: center;
@@ -344,59 +344,12 @@ defineExpose({ next: nextStep, previous: previousStep, reset })
   border: 0;
 }
 
-:global(.slide--dark .step-reveal__before) {
-  color: var(--on-dark);
-}
-
-:global(.slide--dark .step-reveal__step) {
-  border-color: var(--line-dark);
-  background: var(--surface-dark);
-}
-
-:global(.slide--dark .step-reveal__step--current) {
-  border-color: var(--accent-on-dark);
-  box-shadow: inset 4px 0 0 var(--accent-on-dark);
-}
-
-:global(.slide--dark .step-reveal__number) {
-  color: var(--surface-dark);
-  background: var(--accent-on-dark);
-}
-
-:global(.slide--dark .step-reveal__title) {
-  color: var(--on-dark);
-}
-
-:global(.slide--dark .step-reveal__description),
-:global(.slide--dark .step-reveal__progress) {
-  color: var(--on-dark-muted);
-}
-
-:global(.slide--dark .step-reveal__after) {
-  border-color: var(--line-dark);
-  color: var(--on-dark-muted);
-  background: var(--surface-dark);
-}
-
-:global(.slide--dark .step-reveal__button) {
-  border-color: var(--line-dark);
-  color: var(--on-dark);
-  background: var(--surface-dark);
-}
-
-:global(.slide--dark .step-reveal__button--primary) {
-  border-color: var(--accent-on-dark);
-  color: var(--surface-dark);
-  background: var(--accent-on-dark);
-}
-
 @media (prefers-reduced-motion: reduce) {
   .step-reveal__step,
   .step-reveal__after {
     opacity: 1;
     visibility: visible;
     transform: none;
-    transition: none;
   }
 
   .step-reveal__controls {

@@ -257,7 +257,7 @@ defineExpose({ play, pause, reset })
 }
 
 .typewriter-text__label {
-  color: var(--ink-muted);
+  color: var(--panel-muted-ink);
   font-size: 20px;
   font-weight: 600;
   line-height: 1.45;
@@ -266,13 +266,13 @@ defineExpose({ play, pause, reset })
 .typewriter-text__stage {
   min-width: 0;
   padding: 26px 32px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--panel-border);
   border-radius: var(--radius-panel);
-  background: var(--surface-muted);
+  background: var(--panel-muted-bg);
 }
 
 .typewriter-text__sentence {
-  color: var(--ink);
+  color: var(--panel-ink);
   font-size: 34px;
   font-weight: 600;
   line-height: 1.65;
@@ -291,7 +291,7 @@ defineExpose({ play, pause, reset })
 }
 
 .typewriter-text__token--latest {
-  color: var(--accent);
+  color: var(--panel-accent);
   background: var(--surface-highlight);
   box-shadow: 0 0 0 4px var(--surface-highlight);
 }
@@ -302,12 +302,12 @@ defineExpose({ play, pause, reset })
   height: 0.95em;
   margin: 0 3px;
   vertical-align: -0.12em;
-  background: var(--accent);
+  background: var(--panel-accent);
   animation: typewriter-cursor-blink 1s step-end infinite;
 }
 
 .typewriter-text__note {
-  color: var(--ink-muted);
+  color: var(--panel-muted-ink);
   font-size: 19px;
   line-height: 1.55;
 }
@@ -323,28 +323,6 @@ defineExpose({ play, pause, reset })
   border: 0;
 }
 
-:global(.slide--dark .typewriter-text__label),
-:global(.slide--dark .typewriter-text__note) {
-  color: var(--on-dark-muted);
-}
-
-:global(.slide--dark .typewriter-text__stage) {
-  border-color: var(--line-dark);
-  background: var(--surface-dark);
-}
-
-:global(.slide--dark .typewriter-text__sentence) {
-  color: var(--on-dark);
-}
-
-:global(.slide--dark .typewriter-text__token--latest) {
-  color: var(--accent-on-dark);
-}
-
-:global(.slide--dark .typewriter-text__cursor) {
-  background: var(--accent-on-dark);
-}
-
 @keyframes typewriter-cursor-blink {
   50% {
     opacity: 0;
@@ -354,7 +332,6 @@ defineExpose({ play, pause, reset })
 @media (prefers-reduced-motion: reduce) {
   .typewriter-text__token {
     opacity: 1;
-    transition: none;
   }
 
   .typewriter-text__cursor {

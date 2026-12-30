@@ -3,6 +3,7 @@ import { AppWindow, Bot, Cloud, Database, Globe, Server, User } from '@lucide/vu
 import { computed, useId, watch } from 'vue'
 import type { Component } from 'vue'
 import { useI18n } from '../../i18n'
+import { boundaryPoint } from './svgGeometry.ts'
 
 export type ArchitectureNodeKind = 'service' | 'client' | 'database' | 'cache' | 'queue' | 'external'
 
@@ -65,18 +66,6 @@ const nodes = computed(() => props.nodes.map((node) => ({
 })))
 const nodeMap = computed(() => new Map(nodes.value.map((node) => [node.id, node])))
 
-const boundaryPoint = (
-  node: { x: number; y: number; width: number; height: number },
-  target: { x: number; y: number },
-) => {
-  const deltaX = target.x - node.x
-  const deltaY = target.y - node.y
-  const scaleX = deltaX === 0 ? Number.POSITIVE_INFINITY : node.width / 2 / Math.abs(deltaX)
-  const scaleY = deltaY === 0 ? Number.POSITIVE_INFINITY : node.height / 2 / Math.abs(deltaY)
-  const scale = Math.min(scaleX, scaleY)
-  return { x: node.x + deltaX * scale, y: node.y + deltaY * scale }
-}
-
 const edges = computed(() => props.edges.flatMap((edge) => {
   const from = nodeMap.value.get(edge.from)
   const to = nodeMap.value.get(edge.to)
@@ -120,13 +109,19 @@ watch(() => props.nodes.map((node) => node.icon), (icons) => {
         <marker :id="markerId" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
           <path d="M 0 0 L 10 5 L 0 10 z" class="architecture-diagram__arrow" />
         </marker>
+        <marker :id="`${markerId}-warning`" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+          <path d="M 0 0 L 10 5 L 0 10 z" class="architecture-diagram__arrow architecture-diagram__arrow--warning" />
+        </marker>
+        <marker :id="`${markerId}-success`" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+          <path d="M 0 0 L 10 5 L 0 10 z" class="architecture-diagram__arrow architecture-diagram__arrow--success" />
+        </marker>
       </defs>
       <g v-for="(edge, index) in edges" :key="`${edge.from}-${edge.to}-${index}`">
         <path
           :d="edge.path"
           class="architecture-diagram__edge"
           :class="`architecture-diagram__edge--${edge.tone}`"
-          :marker-end="`url(#${markerId})`"
+          :marker-end="edge.tone === 'warning' ? `url(#${markerId}-warning)` : edge.tone === 'success' ? `url(#${markerId}-success)` : `url(#${markerId})`"
         />
         <text v-if="edge.label" :x="edge.labelX" :y="edge.labelY" class="architecture-diagram__edge-label" text-anchor="middle">{{ edge.label }}</text>
       </g>
@@ -165,16 +160,16 @@ watch(() => props.nodes.map((node) => node.icon), (icons) => {
 .architecture-diagram {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
+  border: 1px solid var(--panel-border);
   border-radius: var(--radius-panel);
-  background: var(--surface-slide);
+  background: var(--panel-bg);
 }
 
 .architecture-diagram figcaption {
   padding: 14px 22px;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink);
-  background: var(--surface-muted);
+  border-bottom: 1px solid var(--panel-border);
+  color: var(--panel-ink);
+  background: var(--panel-caption-bg);
   font-size: 17px;
   font-weight: 700;
 }
@@ -187,17 +182,19 @@ watch(() => props.nodes.map((node) => node.icon), (icons) => {
 
 .architecture-diagram__edge {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--diagram-edge-stroke);
   stroke-width: 2.5;
 }
 
-.architecture-diagram__edge--warning { stroke: var(--warning); }
-.architecture-diagram__edge--success { stroke: var(--success); }
-.architecture-diagram__arrow { fill: var(--accent); }
+.architecture-diagram__edge--warning { stroke: var(--diagram-edge-warning); }
+.architecture-diagram__edge--success { stroke: var(--diagram-edge-success); }
+.architecture-diagram__arrow { fill: var(--diagram-edge-stroke); }
+.architecture-diagram__arrow--warning { fill: var(--diagram-edge-warning); }
+.architecture-diagram__arrow--success { fill: var(--diagram-edge-success); }
 
 .architecture-diagram__edge-label {
-  fill: var(--ink-muted);
-  stroke: var(--surface-slide);
+  fill: var(--panel-muted-ink);
+  stroke: var(--diagram-label-halo);
   stroke-width: 7px;
   paint-order: stroke;
   font-family: var(--font-code);
@@ -205,16 +202,16 @@ watch(() => props.nodes.map((node) => node.icon), (icons) => {
 }
 
 .architecture-diagram__node > rect {
-  fill: var(--surface-accent);
-  stroke: var(--accent);
+  fill: var(--diagram-node-fill);
+  stroke: var(--diagram-node-stroke);
   stroke-width: 2;
 }
 
-.architecture-diagram__node--client > rect { fill: var(--surface-muted); stroke: var(--line-strong); }
-.architecture-diagram__node--database > rect { fill: var(--surface-success); stroke: var(--success); }
-.architecture-diagram__node--cache > rect { fill: var(--surface-warning); stroke: var(--warning); }
-.architecture-diagram__node--queue > rect { fill: oklch(0.94 0.035 310); stroke: oklch(0.58 0.13 310); }
-.architecture-diagram__node--external > rect { fill: var(--surface-muted); stroke: var(--ink-muted); stroke-dasharray: 7 5; }
+.architecture-diagram__node--client > rect { fill: var(--diagram-node-client-fill); stroke: var(--diagram-node-client-stroke); }
+.architecture-diagram__node--database > rect { fill: var(--diagram-node-database-fill); stroke: var(--diagram-node-database-stroke); }
+.architecture-diagram__node--cache > rect { fill: var(--diagram-node-cache-fill); stroke: var(--diagram-node-cache-stroke); }
+.architecture-diagram__node--queue > rect { fill: var(--diagram-node-queue-fill); stroke: var(--diagram-node-queue-stroke); }
+.architecture-diagram__node--external > rect { fill: var(--diagram-node-external-fill); stroke: var(--diagram-node-external-stroke); stroke-dasharray: 7 5; }
 
 .architecture-diagram svg.architecture-diagram__node-icon {
   width: 30px;
@@ -224,113 +221,27 @@ watch(() => props.nodes.map((node) => node.icon), (icons) => {
 }
 
 .architecture-diagram .architecture-diagram__node-icon {
-  stroke: var(--accent);
+  stroke: var(--diagram-node-stroke);
 }
 
 .architecture-diagram__node-icon :deep(*) {
   fill: none;
 }
 
-.architecture-diagram__node--client .architecture-diagram__node-icon { stroke: var(--line-strong); }
-.architecture-diagram__node--database .architecture-diagram__node-icon { stroke: var(--success); }
-.architecture-diagram__node--cache .architecture-diagram__node-icon { stroke: var(--warning); }
-.architecture-diagram__node--queue .architecture-diagram__node-icon { stroke: oklch(0.58 0.13 310); }
-.architecture-diagram__node--external .architecture-diagram__node-icon { stroke: var(--ink-muted); }
+.architecture-diagram__node--client .architecture-diagram__node-icon { stroke: var(--diagram-node-client-stroke); }
+.architecture-diagram__node--database .architecture-diagram__node-icon { stroke: var(--diagram-node-database-stroke); }
+.architecture-diagram__node--cache .architecture-diagram__node-icon { stroke: var(--diagram-node-cache-stroke); }
+.architecture-diagram__node--queue .architecture-diagram__node-icon { stroke: var(--diagram-node-queue-stroke); }
+.architecture-diagram__node--external .architecture-diagram__node-icon { stroke: var(--diagram-node-external-stroke); }
 
 .architecture-diagram__node-title {
-  fill: var(--ink);
+  fill: var(--panel-ink);
   font-size: 20px;
   font-weight: 700;
 }
 
 .architecture-diagram__node-description {
-  fill: var(--ink-muted);
+  fill: var(--panel-muted-ink);
   font-size: 14px;
-}
-
-:global(.slide--dark .architecture-diagram) {
-  border-color: var(--line-dark);
-  background: var(--surface-dark);
-}
-
-:global(.slide--dark .architecture-diagram figcaption) {
-  border-color: var(--line-dark);
-  color: var(--on-dark);
-  background: var(--surface-dark);
-}
-
-:global(.slide--dark .architecture-diagram__edge) {
-  stroke: var(--accent-on-dark);
-}
-
-:global(.slide--dark .architecture-diagram__arrow) {
-  fill: var(--accent-on-dark);
-}
-
-:global(.slide--dark .architecture-diagram__edge-label) {
-  fill: var(--on-dark-muted);
-  stroke: var(--surface-dark);
-}
-
-:global(.slide--dark .architecture-diagram__node > rect) {
-  fill: var(--surface-dark);
-  stroke: var(--accent-on-dark);
-}
-
-:global(.slide--dark .architecture-diagram__node--client > rect) {
-  fill: var(--surface-dark);
-  stroke: var(--line-dark);
-}
-
-:global(.slide--dark .architecture-diagram__node--database > rect) {
-  fill: var(--surface-dark);
-  stroke: var(--success);
-}
-
-:global(.slide--dark .architecture-diagram__node--cache > rect) {
-  fill: var(--surface-dark);
-  stroke: var(--warning);
-}
-
-:global(.slide--dark .architecture-diagram__node--queue > rect) {
-  fill: var(--surface-dark);
-  stroke: oklch(0.72 0.13 310);
-}
-
-:global(.slide--dark .architecture-diagram__node--external > rect) {
-  fill: var(--surface-dark);
-  stroke: var(--on-dark-muted);
-}
-
-:global(.slide--dark .architecture-diagram__node-title) {
-  fill: var(--on-dark);
-}
-
-:global(.slide--dark .architecture-diagram__node-description) {
-  fill: var(--on-dark-muted);
-}
-
-:global(.slide--dark .architecture-diagram__node-icon) {
-  stroke: var(--accent-on-dark);
-}
-
-:global(.slide--dark .architecture-diagram__node--client .architecture-diagram__node-icon) {
-  stroke: var(--on-dark-muted);
-}
-
-:global(.slide--dark .architecture-diagram__node--database .architecture-diagram__node-icon) {
-  stroke: var(--success);
-}
-
-:global(.slide--dark .architecture-diagram__node--cache .architecture-diagram__node-icon) {
-  stroke: var(--warning);
-}
-
-:global(.slide--dark .architecture-diagram__node--queue .architecture-diagram__node-icon) {
-  stroke: oklch(0.72 0.13 310);
-}
-
-:global(.slide--dark .architecture-diagram__node--external .architecture-diagram__node-icon) {
-  stroke: var(--on-dark-muted);
 }
 </style>

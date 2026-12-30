@@ -2,6 +2,7 @@
 import { computed, useId, watch } from 'vue'
 import { useI18n } from '../../i18n'
 import type { StepItem } from '../types'
+import { boundaryPoint } from './svgGeometry.ts'
 
 export interface CycleStep extends StepItem {}
 
@@ -82,18 +83,6 @@ const center = computed(() => ({
   x: positions.value.reduce((sum, position) => sum + position.x, 0) / positions.value.length,
   y: positions.value.reduce((sum, position) => sum + position.y, 0) / positions.value.length,
 }))
-
-const boundaryPoint = (
-  node: NodePosition & { width: number, height: number },
-  target: NodePosition,
-) => {
-  const deltaX = target.x - node.x
-  const deltaY = target.y - node.y
-  const scaleX = deltaX === 0 ? Number.POSITIVE_INFINITY : node.width / 2 / Math.abs(deltaX)
-  const scaleY = deltaY === 0 ? Number.POSITIVE_INFINITY : node.height / 2 / Math.abs(deltaY)
-  const scale = Math.min(scaleX, scaleY)
-  return { x: node.x + deltaX * scale, y: node.y + deltaY * scale }
-}
 
 const edges = computed(() => nodes.value.flatMap((node, index) => {
   if (isLinear.value && index === nodes.value.length - 1) return []
@@ -209,16 +198,16 @@ watch(() => props.items.length, (count) => {
 
 .cycle-diagram__figure {
   min-width: 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--panel-border);
   border-radius: var(--radius-panel);
-  background: var(--surface-slide);
+  background: var(--panel-bg);
 }
 
 .cycle-diagram__figure figcaption {
   padding: 14px 22px;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink);
-  background: var(--surface-muted);
+  border-bottom: 1px solid var(--panel-border);
+  color: var(--panel-ink);
+  background: var(--panel-caption-bg);
   font-size: 17px;
   font-weight: 700;
 }
@@ -230,7 +219,7 @@ watch(() => props.items.length, (count) => {
 
 .cycle-diagram__edge {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--diagram-cycle-accent);
   stroke-width: 2.5;
 }
 
@@ -239,40 +228,40 @@ watch(() => props.items.length, (count) => {
 }
 
 .cycle-diagram__arrow {
-  fill: var(--accent);
+  fill: var(--diagram-cycle-accent);
 }
 
 .cycle-diagram__card {
-  fill: var(--surface-muted);
-  stroke: var(--line-strong);
+  fill: var(--diagram-cycle-card-fill);
+  stroke: var(--diagram-cycle-card-stroke);
   stroke-width: 2;
 }
 
 .cycle-diagram__badge {
-  fill: var(--accent);
+  fill: var(--diagram-cycle-accent);
 }
 
 .cycle-diagram__number {
-  fill: var(--on-dark);
+  fill: var(--panel-on-accent);
   font-family: var(--font-code);
   font-size: 14px;
   font-weight: 700;
 }
 
 .cycle-diagram__title {
-  fill: var(--ink);
+  fill: var(--panel-ink);
   font-size: 25px;
   font-weight: 700;
 }
 
 .cycle-diagram__description {
-  fill: var(--ink-muted);
+  fill: var(--panel-muted-ink);
   font-size: 16px;
 }
 
 .cycle-diagram__node--active .cycle-diagram__card {
-  fill: var(--surface-accent);
-  stroke: var(--accent);
+  fill: var(--diagram-cycle-active-fill);
+  stroke: var(--diagram-cycle-active-stroke);
   stroke-width: 3;
 }
 
@@ -285,7 +274,7 @@ watch(() => props.items.length, (count) => {
   width: 100%;
   height: 100%;
   place-items: center;
-  color: var(--accent);
+  color: var(--diagram-cycle-accent);
   font-size: 26px;
   font-weight: 700;
   line-height: 1.35;
@@ -295,69 +284,14 @@ watch(() => props.items.length, (count) => {
 .cycle-diagram__conclusion {
   margin-top: 30px;
   padding: 22px 30px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--panel-border);
   border-radius: var(--radius-panel);
-  color: var(--ink-muted);
-  background: var(--surface-muted);
+  color: var(--panel-muted-ink);
+  background: var(--panel-muted-bg);
   font-size: 22px;
 }
 
 .cycle-diagram__conclusion :deep(p + p) {
   margin-top: 6px;
-}
-
-:global(.slide--dark .cycle-diagram__figure) {
-  border-color: var(--line-dark);
-  background: var(--surface-dark);
-}
-
-:global(.slide--dark .cycle-diagram__figure figcaption) {
-  border-color: var(--line-dark);
-  color: var(--on-dark);
-  background: var(--surface-dark);
-}
-
-:global(.slide--dark .cycle-diagram__edge) {
-  stroke: var(--accent-on-dark);
-}
-
-:global(.slide--dark .cycle-diagram__arrow) {
-  fill: var(--accent-on-dark);
-}
-
-:global(.slide--dark .cycle-diagram__card) {
-  fill: var(--surface-dark);
-  stroke: var(--line-dark);
-}
-
-:global(.slide--dark .cycle-diagram__badge) {
-  fill: var(--accent-on-dark);
-}
-
-:global(.slide--dark .cycle-diagram__number) {
-  fill: var(--surface-dark);
-}
-
-:global(.slide--dark .cycle-diagram__title) {
-  fill: var(--on-dark);
-}
-
-:global(.slide--dark .cycle-diagram__description) {
-  fill: var(--on-dark-muted);
-}
-
-:global(.slide--dark .cycle-diagram__node--active .cycle-diagram__card) {
-  fill: var(--surface-dark);
-  stroke: var(--accent-on-dark);
-}
-
-:global(.slide--dark .cycle-diagram__center) {
-  color: var(--accent-on-dark);
-}
-
-:global(.slide--dark .cycle-diagram__conclusion) {
-  border-color: var(--line-dark);
-  color: var(--on-dark-muted);
-  background: var(--surface-dark);
 }
 </style>

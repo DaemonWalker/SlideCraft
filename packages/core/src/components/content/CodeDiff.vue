@@ -156,11 +156,4 @@ const renderedLines = computed(() => {
   white-space: pre;
   word-break: normal;
 }
-
-.code-token--keyword { color: var(--code-keyword); }
-.code-token--string { color: var(--code-string); }
-.code-token--comment { color: var(--code-comment); font-style: italic; }
-.code-token--number { color: var(--code-number); }
-.code-token--property { color: var(--code-property); }
-.code-token--tag { color: var(--code-tag); }
 </style>

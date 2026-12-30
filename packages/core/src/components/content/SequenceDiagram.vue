@@ -84,6 +84,9 @@ const messages = computed(() => props.messages.flatMap((message, index) => {
         <marker :id="markerId" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
           <path d="M 0 0 L 10 5 L 0 10 z" class="sequence-diagram__arrow" />
         </marker>
+        <marker :id="`${markerId}-return`" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto" markerUnits="strokeWidth">
+          <path d="M 0 0 L 10 5 L 0 10 z" class="sequence-diagram__arrow sequence-diagram__arrow--return" />
+        </marker>
       </defs>
       <g v-for="participant in participants" :key="participant.id">
         <line :x1="participant.x" :x2="participant.x" y1="86" :y2="height - 30" class="sequence-diagram__lifeline" />
@@ -104,7 +107,7 @@ const messages = computed(() => props.messages.flatMap((message, index) => {
           :d="message.path"
           class="sequence-diagram__message"
           :class="`sequence-diagram__message--${message.type}`"
-          :marker-end="`url(#${markerId})`"
+          :marker-end="message.type === 'return' ? `url(#${markerId}-return)` : `url(#${markerId})`"
         />
         <text :x="message.labelX" :y="message.labelY" :text-anchor="message.labelAnchor" class="sequence-diagram__message-label">{{ message.labelText }}</text>
       </g>
@@ -116,16 +119,16 @@ const messages = computed(() => props.messages.flatMap((message, index) => {
 .sequence-diagram {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--line);
+  border: 1px solid var(--panel-border);
   border-radius: var(--radius-panel);
-  background: var(--surface-slide);
+  background: var(--panel-bg);
 }
 
 .sequence-diagram figcaption {
   padding: 14px 22px;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink);
-  background: var(--surface-muted);
+  border-bottom: 1px solid var(--panel-border);
+  color: var(--panel-ink);
+  background: var(--panel-caption-bg);
   font-size: 17px;
   font-weight: 700;
 }
@@ -143,40 +146,41 @@ const messages = computed(() => props.messages.flatMap((message, index) => {
 }
 
 .sequence-diagram__participant {
-  fill: var(--surface-muted);
-  stroke: var(--line-strong);
+  fill: var(--diagram-participant-fill);
+  stroke: var(--diagram-participant-stroke);
   stroke-width: 2;
 }
 
-.sequence-diagram__participant--accent { fill: var(--surface-accent); stroke: var(--accent); }
-.sequence-diagram__participant--success { fill: var(--surface-success); stroke: var(--success); }
-.sequence-diagram__participant--warning { fill: var(--surface-warning); stroke: var(--warning); }
+.sequence-diagram__participant--accent { fill: var(--diagram-participant-accent-fill); stroke: var(--diagram-participant-accent-stroke); }
+.sequence-diagram__participant--success { fill: var(--diagram-participant-success-fill); stroke: var(--diagram-participant-success-stroke); }
+.sequence-diagram__participant--warning { fill: var(--diagram-participant-warning-fill); stroke: var(--diagram-participant-warning-stroke); }
 
 .sequence-diagram__participant-title {
-  fill: var(--ink);
+  fill: var(--panel-ink);
   font-size: 19px;
   font-weight: 700;
 }
 
 .sequence-diagram__participant-subtitle {
-  fill: var(--ink-muted);
+  fill: var(--panel-muted-ink);
   font-family: var(--font-code);
   font-size: 13px;
 }
 
 .sequence-diagram__message {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--diagram-edge-stroke);
   stroke-width: 2.5;
 }
 
 .sequence-diagram__message--async { stroke-dasharray: 8 5; }
-.sequence-diagram__message--return { stroke: var(--success); stroke-dasharray: 7 5; }
-.sequence-diagram__arrow { fill: var(--accent); }
+.sequence-diagram__message--return { stroke: var(--diagram-edge-return); stroke-dasharray: 7 5; }
+.sequence-diagram__arrow { fill: var(--diagram-edge-stroke); }
+.sequence-diagram__arrow--return { fill: var(--diagram-edge-return); }
 
 .sequence-diagram__message-label {
-  fill: var(--ink);
-  stroke: var(--surface-slide);
+  fill: var(--panel-ink);
+  stroke: var(--diagram-label-halo);
   stroke-width: 6px;
   paint-order: stroke;
   font-size: 16px;

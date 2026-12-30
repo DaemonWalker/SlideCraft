@@ -39,7 +39,6 @@ import type {
   ComparisonMetric,
   ConfigEntry,
   CycleStep,
-  DiffLine,
   FlowItem,
   HttpRequest,
   HttpResponse,
@@ -52,9 +51,20 @@ import type {
 } from '@slidecraft/core'
 import viewportDiagram from './assets/viewport-diagram.svg'
 import attachmentExample from './assets/attachments/slidecraft-example.txt?attachment'
+import type { CatalogId } from './catalog'
+import {
+  diffLines,
+  flowInput,
+  flowOutput,
+  flowTransform,
+  javascriptCode,
+  sourceCode,
+  structuredData,
+  typescriptCode,
+} from './exampleFixtures'
 
 const props = withDefaults(defineProps<{
-  componentId: string
+  componentId: CatalogId
   name: string
   dark?: boolean
   exampleFlowVariant?: 'panels' | 'unified'
@@ -107,63 +117,6 @@ const response = computed<HttpResponse>(() => ({
   body: t('showcase.examples.responseBody'),
   duration: '42 ms',
 }))
-
-const sourceCode = `import { createApp } from 'vue'
-import App from './App.vue'
-import { Slide } from '@slidecraft/core'
-
-const app = createApp(App)
-app.mount('#app')`
-
-const flowInput = `{
-  "name": "ada",
-  "tags": ["a", "b"]
-}`
-const flowTransform = `{
-  name: upper(input.name),
-  tagCount: sizeOf(input.tags)
-}`
-const flowOutput = `{
-  "name": "ADA",
-  "tagCount": 2
-}`
-
-const structuredData = `{
-  "user": {
-    "name": "Ada",
-    "address": {
-      "city": "London",
-      "zip": "10001"
-    }
-  },
-  "items": [
-    { "id": 1 },
-    { "id": 2 }
-  ]
-}`
-
-const javascriptCode = `export async function createOrder(request) {
-  const response = await api.post('/orders', request)
-  return response.data
-}`
-
-const typescriptCode = `interface OrderRequest {
-  customerId: string
-  items: Array<{ sku: string; quantity: number }>
-}
-
-export async function createOrder(request: OrderRequest) {
-  const response = await api.post<Order>('/orders', request)
-  return response.data
-}`
-
-const diffLines: DiffLine[] = [
-  { content: 'export const renderSlide = (slide) => {' },
-  { type: 'removed', content: '  return `<article>${slide}</article>`' },
-  { type: 'added', content: '  return h(Slide, slide.props, slide.content)' },
-  { type: 'added', content: '  // Reuse the shared page component' },
-  { content: '}' },
-]
 </script>
 
 <template>
@@ -421,6 +374,8 @@ const diffLines: DiffLine[] = [
       <template #label>{{ t('showcase.examples.typewriterLabel') }}</template>
       {{ t('showcase.examples.typewriterNote') }}
     </TypewriterText>
+
+    <div v-else class="example-center example-unsupported">Unsupported component: {{ componentId }}</div>
   </Slide>
 </template>
 
@@ -428,5 +383,10 @@ const diffLines: DiffLine[] = [
 .example-center {
   display: flex;
   justify-content: center;
+}
+
+.example-unsupported {
+  font-family: var(--font-code);
+  color: var(--danger);
 }
 </style>

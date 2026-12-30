@@ -50,6 +50,92 @@
   -webkit-font-smoothing: antialiased;
 }
 
+.slide-canvas {
+  --panel-bg: var(--surface-slide);
+  --panel-muted-bg: var(--surface-muted);
+  --panel-border: var(--line);
+  --panel-control-border: var(--line-strong);
+  --panel-caption-bg: var(--surface-muted);
+  --panel-accent: var(--accent);
+  --panel-on-accent: var(--on-dark);
+  --panel-active-bg: var(--surface-accent);
+  --panel-ink: var(--ink);
+  --panel-muted-ink: var(--ink-muted);
+  --diagram-node-fill: var(--surface-accent);
+  --diagram-node-stroke: var(--accent);
+  --diagram-node-client-fill: var(--surface-muted);
+  --diagram-node-client-stroke: var(--line-strong);
+  --diagram-node-database-fill: var(--surface-success);
+  --diagram-node-database-stroke: var(--success);
+  --diagram-node-cache-fill: var(--surface-warning);
+  --diagram-node-cache-stroke: var(--warning);
+  --diagram-node-queue-fill: oklch(0.94 0.035 310);
+  --diagram-node-queue-stroke: oklch(0.58 0.13 310);
+  --diagram-node-external-fill: var(--surface-muted);
+  --diagram-node-external-stroke: var(--ink-muted);
+  --diagram-participant-fill: var(--surface-muted);
+  --diagram-participant-stroke: var(--line-strong);
+  --diagram-participant-accent-fill: var(--surface-accent);
+  --diagram-participant-accent-stroke: var(--accent);
+  --diagram-participant-success-fill: var(--surface-success);
+  --diagram-participant-success-stroke: var(--success);
+  --diagram-participant-warning-fill: var(--surface-warning);
+  --diagram-participant-warning-stroke: var(--warning);
+  --diagram-edge-stroke: var(--accent);
+  --diagram-edge-warning: var(--warning);
+  --diagram-edge-success: var(--success);
+  --diagram-edge-return: var(--success);
+  --diagram-label-halo: var(--panel-bg);
+  --diagram-cycle-accent: var(--accent);
+  --diagram-cycle-card-fill: var(--surface-muted);
+  --diagram-cycle-card-stroke: var(--line-strong);
+  --diagram-cycle-active-fill: var(--surface-accent);
+  --diagram-cycle-active-stroke: var(--accent);
+}
+
+.slide-canvas .slide--dark {
+  --panel-bg: var(--surface-dark);
+  --panel-muted-bg: var(--surface-dark);
+  --panel-border: var(--line-dark);
+  --panel-control-border: var(--line-dark);
+  --panel-caption-bg: var(--surface-dark);
+  --panel-accent: var(--accent-on-dark);
+  --panel-on-accent: var(--surface-dark);
+  --panel-active-bg: var(--surface-dark);
+  --panel-ink: var(--on-dark);
+  --panel-muted-ink: var(--on-dark-muted);
+  --diagram-node-fill: var(--surface-dark);
+  --diagram-node-stroke: var(--accent-on-dark);
+  --diagram-node-client-fill: var(--surface-dark);
+  --diagram-node-client-stroke: var(--line-dark);
+  --diagram-node-database-fill: var(--surface-dark);
+  --diagram-node-database-stroke: var(--success);
+  --diagram-node-cache-fill: var(--surface-dark);
+  --diagram-node-cache-stroke: var(--warning);
+  --diagram-node-queue-fill: var(--surface-dark);
+  --diagram-node-queue-stroke: oklch(0.72 0.13 310);
+  --diagram-node-external-fill: var(--surface-dark);
+  --diagram-node-external-stroke: var(--on-dark-muted);
+  --diagram-participant-fill: var(--surface-dark);
+  --diagram-participant-stroke: var(--line-dark);
+  --diagram-participant-accent-fill: var(--surface-dark);
+  --diagram-participant-accent-stroke: var(--accent-on-dark);
+  --diagram-participant-success-fill: var(--surface-dark);
+  --diagram-participant-success-stroke: var(--success);
+  --diagram-participant-warning-fill: var(--surface-dark);
+  --diagram-participant-warning-stroke: var(--warning);
+  --diagram-edge-stroke: var(--accent-on-dark);
+  --diagram-edge-warning: var(--warning);
+  --diagram-edge-success: var(--success);
+  --diagram-edge-return: var(--success);
+  --diagram-label-halo: var(--panel-bg);
+  --diagram-cycle-accent: var(--accent-on-dark);
+  --diagram-cycle-card-fill: var(--surface-dark);
+  --diagram-cycle-card-stroke: var(--line-dark);
+  --diagram-cycle-active-fill: var(--surface-dark);
+  --diagram-cycle-active-stroke: var(--accent-on-dark);
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -121,6 +207,13 @@ pre,
 kbd {
   font-family: var(--font-code);
 }
+
+.code-token--keyword { color: var(--code-keyword); }
+.code-token--string { color: var(--code-string); }
+.code-token--comment { color: var(--code-comment); font-style: italic; }
+.code-token--number { color: var(--code-number); }
+.code-token--property { color: var(--code-property); }
+.code-token--tag { color: var(--code-tag); }
 
 ::selection {
   color: var(--on-dark);

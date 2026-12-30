@@ -1,7 +1,39 @@
 export type ComponentCategory = 'layout' | 'text' | 'media' | 'diagram' | 'motion'
 
+export type CatalogId =
+  | 'two-column'
+  | 'grid'
+  | 'stack'
+  | 'title-layout'
+  | 'section-layout'
+  | 'comparison-layout'
+  | 'process-layout'
+  | 'tab-panel'
+  | 'bullet-list'
+  | 'tag-list'
+  | 'metric'
+  | 'card'
+  | 'callout'
+  | 'attachment-download'
+  | 'code-block'
+  | 'example-flow'
+  | 'data-highlight'
+  | 'code-diff'
+  | 'terminal-block'
+  | 'config-block'
+  | 'request-response'
+  | 'image-figure'
+  | 'data-table'
+  | 'architecture-diagram'
+  | 'sequence-diagram'
+  | 'cycle-diagram'
+  | 'flow-diagram'
+  | 'timeline'
+  | 'step-reveal'
+  | 'typewriter-text'
+
 export interface ComponentCatalogItem {
-  id: string
+  id: CatalogId
   name: string
   category: ComponentCategory
   source: string
@@ -143,7 +175,7 @@ export const componentCatalog: ComponentCatalogItem[] = [
     name: 'TagList',
     category: 'text',
     source: 'content/TagList.vue',
-    props: ['items: string[] = []'],
+    props: ['items?: string[] = []', "ariaLabel?: string = ''"],
     slots: [],
     code: `<TagList :items="['Vue 3', 'TypeScript', 'Vite', 'Offline HTML']" />`,
   },
@@ -275,7 +307,7 @@ export const componentCatalog: ComponentCatalogItem[] = [
     name: 'ConfigBlock',
     category: 'media',
     source: 'content/ConfigBlock.vue',
-    props: ['entries: ConfigEntry[]', "format?: 'yaml' | 'properties' | 'env' = 'yaml'", "caption?: string = ''", 'maskSecrets?: boolean = true', "mask?: string = '••••••'"],
+    props: ['entries: ConfigEntry[]', "format?: 'yaml' | 'properties' | 'env' = 'yaml'", "caption?: string = ''", 'maskSecrets?: boolean = true', "mask?: string = '••••••'", "secretLabel?: string = ''"],
     slots: [],
     code: `<ConfigBlock
   :entries="[
@@ -290,7 +322,7 @@ export const componentCatalog: ComponentCatalogItem[] = [
     name: 'RequestResponse',
     category: 'media',
     source: 'content/RequestResponse.vue',
-    props: ['request: HttpRequest', 'response?: HttpResponse', "caption?: string = ''", "requestLabel?: string = 'Request'", "responseLabel?: string = 'Response'"],
+    props: ['request: HttpRequest', 'response?: HttpResponse', "caption?: string = ''", 'requestLabel?: string', 'responseLabel?: string', 'headersLabel?: string', 'bodyLabel?: string'],
     slots: [],
     code: `<RequestResponse
   :request="{ method: 'POST', path: '/api/orders', body: requestBody }"
@@ -329,7 +361,7 @@ export const componentCatalog: ComponentCatalogItem[] = [
     name: 'ArchitectureDiagram',
     category: 'diagram',
     source: 'content/ArchitectureDiagram.vue',
-    props: ['nodes: ArchitectureNode[]', 'edges?: ArchitectureEdge[] = []', "caption?: string = ''", 'width?: number = 1200', 'height?: number = 560'],
+    props: ['nodes: ArchitectureNode[]', 'edges?: ArchitectureEdge[] = []', "caption?: string = ''", "ariaLabel?: string = ''", 'width?: number = 1200', 'height?: number = 560'],
     slots: [],
     code: `<ArchitectureDiagram
   :nodes="[
@@ -346,7 +378,7 @@ export const componentCatalog: ComponentCatalogItem[] = [
     name: 'SequenceDiagram',
     category: 'diagram',
     source: 'content/SequenceDiagram.vue',
-    props: ['participants: SequenceParticipant[]', 'messages: SequenceMessage[]', "caption?: string = ''", 'width?: number = 1200', 'messageGap?: number = 76', 'showNumbers?: boolean = true'],
+    props: ['participants: SequenceParticipant[]', 'messages: SequenceMessage[]', "caption?: string = ''", "ariaLabel?: string = ''", 'width?: number = 1200', 'messageGap?: number = 76', 'showNumbers?: boolean = true'],
     slots: [],
     code: `<SequenceDiagram
   :participants="participants"
@@ -359,7 +391,7 @@ export const componentCatalog: ComponentCatalogItem[] = [
     name: 'CycleDiagram',
     category: 'diagram',
     source: 'content/CycleDiagram.vue',
-    props: ['items: CycleStep[]', 'activeStep?: number = 0', "centerLabel?: string = ''", "caption?: string = ''", 'width?: number = 1400'],
+    props: ['items: CycleStep[]', 'activeStep?: number = 0', "centerLabel?: string = ''", "caption?: string = ''", "ariaLabel?: string = ''", 'width?: number = 1400'],
     slots: ['default', 'center'],
     code: `<CycleDiagram
   :items="steps"
@@ -375,7 +407,7 @@ export const componentCatalog: ComponentCatalogItem[] = [
     name: 'FlowDiagram',
     category: 'diagram',
     source: 'content/FlowDiagram.vue',
-    props: ['items: FlowItem[] = []'],
+    props: ['items?: FlowItem[] = []'],
     slots: [],
     code: `<FlowDiagram
   :items="[
@@ -390,7 +422,7 @@ export const componentCatalog: ComponentCatalogItem[] = [
     name: 'Timeline',
     category: 'diagram',
     source: 'content/Timeline.vue',
-    props: ['items: TimelineItem[] = []'],
+    props: ['items?: TimelineItem[] = []'],
     slots: [],
     dark: true,
     code: `<Slide dark>

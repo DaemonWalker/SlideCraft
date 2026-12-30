@@ -5,61 +5,43 @@ import { DeckSlide, LanguagePicker, SlideViewport, registerDeckMessages, useI18n
 import type { SlideDefinition } from '@slidecraft/core'
 import { blueprintDeck } from '../../../decks/blueprint'
 import ComponentExample from './ComponentExample.vue'
-import { componentCatalog, componentCategories, findComponent } from './catalog'
+import { componentCatalog, componentCategories } from './catalog'
 import type { ComponentCategory } from './catalog'
+import { useShowcaseRoute } from './composables/useShowcaseRoute'
+import { useCopyFeedback } from './composables/useCopyFeedback'
+import { useExampleFlowPreview } from './composables/useExampleFlowPreview'
 
 const repositoryUrl = 'https://github.com/DaemonWalker/SlideCraft'
 
-const { locale, t } = useI18n()
-const query = ref('')
-const copiedKind = ref('')
-const failedKind = ref('')
-const exampleFlowVariants = ['unified', 'panels'] as const
-const exampleFlowDirections = ['horizontal', 'vertical'] as const
-const exampleFlowVariant = ref<(typeof exampleFlowVariants)[number]>('unified')
-const exampleFlowDirection = ref<(typeof exampleFlowDirections)[number]>('horizontal')
-const exampleFlowShowInput = ref(true)
-const exampleFlowShowArrows = ref(true)
-let copyTimer: ReturnType<typeof setTimeout> | undefined
-
-const idFromHash = () => {
-  const match = window.location.hash.match(/^#\/components\/([a-z0-9-]+)$/)
-  return match && findComponent(match[1]) ? match[1] : undefined
-}
-
-type ShowcaseView = 'components' | 'blueprint'
-
-const blueprintHashMatch = (hash: string) => hash.match(/^#\/blueprint(?:\/([a-z0-9-]+))?$/)
-const blueprintSlideFromHash = () => {
-  const match = blueprintHashMatch(window.location.hash)
-  return match ? blueprintDeck.slides.find((slide) => slide.id === match[1]) ?? blueprintDeck.slides[0] : undefined
-}
-
 registerDeckMessages(blueprintDeck)
 
-const initialBlueprintSlide = blueprintSlideFromHash()
-const activeView = ref<ShowcaseView>(initialBlueprintSlide ? 'blueprint' : 'components')
-const selectedId = ref(idFromHash() ?? componentCatalog[0].id)
-const selectedSlideId = ref(initialBlueprintSlide?.id ?? blueprintDeck.slides[0].id)
-const selected = computed(() => findComponent(selectedId.value) ?? componentCatalog[0])
-const selectedIndex = computed(() => componentCatalog.findIndex((item) => item.id === selected.value.id))
-const previousComponent = computed(() => componentCatalog[(selectedIndex.value - 1 + componentCatalog.length) % componentCatalog.length])
-const nextComponent = computed(() => componentCatalog[(selectedIndex.value + 1) % componentCatalog.length])
-const sourceUrl = computed(() => `${repositoryUrl}/blob/main/app/src/components/${selected.value.source}`)
-const usageCode = computed(() => {
-  if (selected.value.id !== 'example-flow') return selected.value.code
-  const direction = exampleFlowDirection.value === 'vertical' ? '\n  direction="vertical"' : ''
-  const arrows = exampleFlowVariant.value === 'unified' && !exampleFlowShowArrows.value
-    ? '\n  :show-arrows="false"'
-    : ''
-  const input = exampleFlowShowInput.value
-    ? '\n  :input-code="input"\n  input-language="json"\n  input-caption="Input"'
-    : ''
-  return selected.value.code.replace(
-    '<ExampleFlow\n',
-    `<ExampleFlow\n  variant="${exampleFlowVariant.value}"${direction}${arrows}${input}\n`,
-  )
-})
+const { locale, t } = useI18n()
+const query = ref('')
+
+const {
+  activeView,
+  selectedId,
+  selectedSlideId,
+  selected,
+  previousComponent,
+  nextComponent,
+  selectComponent,
+  selectBlueprintSlide,
+  selectView,
+} = useShowcaseRoute(blueprintDeck)
+
+const { copiedKind, failedKind, copyCurrentLink, copyText } = useCopyFeedback()
+const {
+  exampleFlowVariants,
+  exampleFlowDirections,
+  exampleFlowVariant,
+  exampleFlowDirection,
+  exampleFlowShowInput,
+  exampleFlowShowArrows,
+  usageCode,
+} = useExampleFlowPreview(selected)
+
+const sourceUrl = computed(() => `${repositoryUrl}/blob/main/packages/core/src/components/${selected.value.source}`)
 const normalizedQuery = computed(() => query.value.trim().toLocaleLowerCase())
 const filteredComponents = computed(() => componentCatalog.filter((item) => {
   if (!normalizedQuery.value) return true
@@ -114,66 +96,14 @@ const updateTitle = () => {
   document.title = `${pageName} · SlideCraft ${t('showcase.title')}`
 }
 
-const syncFromHash = () => {
-  const blueprintSlide = blueprintSlideFromHash()
-  activeView.value = blueprintSlide ? 'blueprint' : 'components'
-  if (blueprintSlide) selectedSlideId.value = blueprintSlide.id
-  else selectedId.value = idFromHash() ?? componentCatalog[0].id
-}
-
-const selectComponent = (id: string) => {
-  const changed = activeView.value !== 'components' || id !== selectedId.value
-  activeView.value = 'components'
-  selectedId.value = id
-  if (changed) window.history.pushState(null, '', `#/components/${id}`)
-}
-
-const selectBlueprintSlide = (id: string) => {
-  const changed = activeView.value !== 'blueprint' || id !== selectedSlideId.value
-  activeView.value = 'blueprint'
-  selectedSlideId.value = id
-  if (changed) window.history.pushState(null, '', `#/blueprint/${id}`)
-}
-
-const selectView = (view: ShowcaseView) => {
-  if (view === activeView.value) return
-  if (view === 'blueprint') selectBlueprintSlide(selectedSlideId.value)
-  else selectComponent(selectedId.value)
-}
-
-const copyCurrentLink = () => copyText(window.location.href, 'link')
-
-const copyText = async (text: string, kind: 'code' | 'link') => {
-  if (copyTimer) clearTimeout(copyTimer)
-  failedKind.value = ''
-  try {
-    await navigator.clipboard.writeText(text)
-    copiedKind.value = kind
-  } catch {
-    copiedKind.value = ''
-    failedKind.value = kind
-  }
-  copyTimer = setTimeout(() => {
-    copiedKind.value = ''
-    failedKind.value = ''
-  }, 2000)
-}
-
 watch([locale, activeView, selectedId, selectedSlideId], updateTitle, { immediate: true })
 
 onMounted(() => {
   document.body.classList.add('showcase-page')
-  const canonicalHash = activeView.value === 'blueprint'
-    ? `#/blueprint/${selectedSlideId.value}`
-    : `#/components/${selectedId.value}`
-  window.history.replaceState(null, '', canonicalHash)
-  window.addEventListener('hashchange', syncFromHash)
 })
 
 onUnmounted(() => {
   document.body.classList.remove('showcase-page')
-  window.removeEventListener('hashchange', syncFromHash)
-  if (copyTimer) clearTimeout(copyTimer)
 })
 </script>
 
@@ -455,7 +385,7 @@ onUnmounted(() => {
             </div>
           </header>
           <div class="showcase-preview__stage">
-            <SlideViewport theme="engineering-blueprint">
+            <SlideViewport :theme="blueprintDeck.theme">
               <DeckSlide
                 :key="selectedBlueprintSlide.id"
                 :deck="blueprintDeck"

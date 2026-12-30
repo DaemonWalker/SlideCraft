@@ -172,10 +172,4 @@ const download = (event: MouseEvent) => {
   color: var(--danger);
   font-size: 15px;
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .attachment-download__action {
-    transition: none;
-  }
-}
 </style>

@@ -14,7 +14,7 @@ export default defineSlide({
       heading: '工程蓝图',
       accent: '让复杂结构一目了然',
       subtitleText: '浅色工程文档、深色运行视图与蓝图式技术图形，面向结构、流程与系统讲解。',
-      meta: 'SlideCraft 可选主题 · 复制 app/src/decks/blueprint 开始制作',
+      meta: 'SlideCraft 可选主题 · 复制 decks/blueprint 开始制作',
       tags: [
         '结构清晰',
         '语义配色',
@@ -36,7 +36,7 @@ export default defineSlide({
       heading: 'エンジニアリング',
       accent: '構造を一目で伝える',
       subtitleText: '明るい技術文書、ダークな実行ビュー、ブループリント図形で構造・フロー・システムを解説するテーマ。',
-      meta: 'SlideCraft オプション・テーマ · app/src/decks/blueprint を複製して開始',
+      meta: 'SlideCraft オプション・テーマ · decks/blueprint を複製して開始',
       tags: [
         '明確な構造',
         '意味のある配色',
@@ -58,7 +58,7 @@ export default defineSlide({
       heading: 'Engineering Blueprint',
       accent: 'Make structure obvious',
       subtitleText: 'Light engineering documents, dark runtime views, and blueprint-style diagrams for explaining systems and flows.',
-      meta: 'SlideCraft optional theme · Copy app/src/decks/blueprint to get started',
+      meta: 'SlideCraft optional theme · Copy decks/blueprint to get started',
       tags: [
         'Clear structure',
         'Semantic color',

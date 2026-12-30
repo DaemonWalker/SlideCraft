@@ -2,14 +2,9 @@ import path from 'node:path'
 import { prepareHttpTarget, runSession } from '../lifecycle.ts'
 import { validateQaConfig } from '../config.ts'
 import {
-  applyCaptureCss,
-  buildPageUrl,
-  ensureLocale,
-  readDeckRuntimeInfo,
   resolveTargetLocalesStrict,
   resolveTargetSlides,
   resolveTargetSlidesStrict,
-  seedLocaleStorage,
 } from '../deck-info.ts'
 import { settlePage } from '../settle.ts'
 import {
@@ -27,13 +22,12 @@ import {
   validateProbesConfig,
   type ProbeMeasurementRecord,
 } from '../probes.ts'
+import { prepareTargetPage } from '../navigation-recovery.ts'
 import {
-  captureNavigationFailureScreenshot,
-  nextNavFailureAction,
-  prepareTargetPage,
-  recoverTargetPage,
-  reportNavigationFailure,
-} from '../navigation-recovery.ts'
+  handleSlideNavigationFailure,
+  probeDeckRuntimeInfo,
+  withLocalePageSession,
+} from '../page-visitor.ts'
 import type { CommandResult, QaConfig } from '../types.ts'
 
 export interface ProbesOptions {
@@ -98,15 +92,13 @@ export async function runProbesCommand(options: ProbesOptions = {}): Promise<Com
       const browser = session.browser!
       const viewport = { width: 1920, height: 1080 }
 
-      const probeContext = session.trackContext(await browser.newContext({ viewport, deviceScaleFactor: 1 }))
-      let runtimeInfo: Awaited<ReturnType<typeof readDeckRuntimeInfo>>
-      try {
-        const probePage = await probeContext.newPage()
-        await probePage.goto(buildPageUrl(baseUrl, 1, options.query), { waitUntil: 'domcontentloaded', timeout: 30_000 })
-        runtimeInfo = await readDeckRuntimeInfo(probePage)
-      } finally {
-        await probeContext.close().catch(() => undefined)
-      }
+      const runtimeInfo = await probeDeckRuntimeInfo({
+        browser,
+        baseUrl,
+        query: options.query,
+        viewport,
+        trackContext: (c) => session.trackContext(c),
+      })
       if (!runtimeInfo.slideCount) throw new Error('无法读取课件页数（.app-shell[data-slide-count] 缺失或为 0）。')
 
       let locales: string[]
@@ -159,89 +151,80 @@ export async function runProbesCommand(options: ProbesOptions = {}): Promise<Com
 
       for (const locale of locales) {
         if (session.signal.aborted) { measurementIncomplete = true; break }
-        const context = session.trackContext(await browser.newContext({ viewport, deviceScaleFactor: 1 }))
-        try {
-          await seedLocaleStorage(context, locale)
-          const page = await context.newPage()
-          await page.goto(buildPageUrl(baseUrl, targetSlides[0] ?? 1, options.query), { waitUntil: 'domcontentloaded', timeout: 30_000 })
-          await page.waitForSelector('[data-slidecraft-canvas]', { timeout: 20_000 })
-          await ensureLocale(page, locale)
-          await applyCaptureCss(page)
-
-          let consecutiveNavFailures = 0
-          for (let i = 0; i < targetSlides.length; i += 1) {
-            const n = targetSlides[i]
-            if (session.signal.aborted) { measurementIncomplete = true; break }
-            const prep = await prepareTargetPage(page, n, locale)
-            if (!prep.ok) {
-              measurementIncomplete = true
-              if (session.signal.aborted) throw prep.error
-              consecutiveNavFailures += 1
-              const screenshotRel = path.posix.join('screenshots', 'probes', `nav-failed-${String(n).padStart(2, '0')}-${locale.replace(/[^a-zA-Z0-9_-]/g, '_')}.png`)
-              const screenshot = await captureNavigationFailureScreenshot(page, outDir, screenshotRel)
-              reportNavigationFailure({
-                reporter: session.reporter,
-                rule: prep.rule,
-                phase: 'probes',
-                pageIndex: n,
-                locale,
-                error: prep.error,
-                screenshot,
-              })
-              const action = nextNavFailureAction({
-                consecutiveFailures: consecutiveNavFailures,
-                hasNextPage: i + 1 < targetSlides.length,
-                signalAborted: session.signal.aborted,
-              })
-              if (action === 'break-locale') break
-              if (action === 'advance') continue
-              const nextN = targetSlides[i + 1]
-              if (nextN !== undefined) {
-                const recovered = await recoverTargetPage(page, buildPageUrl(baseUrl, 1, options.query), locale)
-                if (!recovered) break
+        await withLocalePageSession({
+          browser,
+          locale,
+          baseUrl,
+          firstSlide: targetSlides[0] ?? 1,
+          query: options.query,
+          viewport,
+          trackContext: (c) => session.trackContext(c),
+          run: async ({ page }) => {
+            let consecutiveNavFailures = 0
+            for (let i = 0; i < targetSlides.length; i += 1) {
+              const n = targetSlides[i]
+              if (session.signal.aborted) { measurementIncomplete = true; break }
+              const prep = await prepareTargetPage(page, n, locale)
+              if (!prep.ok) {
+                measurementIncomplete = true
+                consecutiveNavFailures += 1
+                const outcome = await handleSlideNavigationFailure({
+                  page,
+                  prep,
+                  reporter: session.reporter,
+                  phase: 'probes',
+                  pageIndex: n,
+                  locale,
+                  consecutiveFailures: consecutiveNavFailures,
+                  hasNextPage: i + 1 < targetSlides.length,
+                  nextPageNumber: targetSlides[i + 1],
+                  signal: session.signal,
+                  outDir,
+                  baseUrl,
+                  query: options.query,
+                })
+                if (outcome === 'break') break
+                continue
               }
-              continue
+              consecutiveNavFailures = 0
+              const slideId = prep.slideId
+              visitedSlideIds.add(slideId)
+              const settle = await settlePage(page, { timeoutMs: settleTimeoutMs })
+              if (settle.timedOut || settle.fontsTimedOut) {
+                session.reporter.addIssue({
+                  severity: 'warning',
+                  rule: 'settle-timeout',
+                  phase: 'probes',
+                  message: `页面 settle 超过预算或字体等待超时（duration=${settle.durationMs}ms，预算=${settleTimeoutMs}ms，fontsTimedOut=${settle.fontsTimedOut}）。`,
+                  pageId: slideId,
+                  slideId,
+                  pageIndex: n,
+                  locale,
+                })
+              }
+              const applicable = probes.filter((probe) => isProbeApplicableToPage(probe, n, slideId))
+              for (const probe of applicable) {
+                const fields = probe.fields?.length ? probe.fields : DEFAULT_PROBE_FIELDS
+                const spacings = normalizeProbeSpacings(probe)
+                const result = await page.evaluate(measureProbeInBrowser, {
+                  probeName: probe.name,
+                  selector: probe.selector,
+                  fields,
+                  spacings,
+                })
+                const record = applyProbeMeasurementResult({
+                  probe: probe.name,
+                  selector: probe.selector,
+                  pageId: slideId,
+                  pageIndex: n,
+                  locale,
+                  values: result.values,
+                }, result)
+                measuredByKey.set(probeEntryKey(record), record)
+              }
             }
-            consecutiveNavFailures = 0
-            const slideId = prep.slideId
-            visitedSlideIds.add(slideId)
-            const settle = await settlePage(page, { timeoutMs: settleTimeoutMs })
-            if (settle.timedOut || settle.fontsTimedOut) {
-              session.reporter.addIssue({
-                severity: 'warning',
-                rule: 'settle-timeout',
-                phase: 'probes',
-                message: `页面 settle 超过预算或字体等待超时（duration=${settle.durationMs}ms，预算=${settleTimeoutMs}ms，fontsTimedOut=${settle.fontsTimedOut}）。`,
-                pageId: slideId,
-                slideId,
-                pageIndex: n,
-                locale,
-              })
-            }
-            const applicable = probes.filter((probe) => isProbeApplicableToPage(probe, n, slideId))
-            for (const probe of applicable) {
-              const fields = probe.fields?.length ? probe.fields : DEFAULT_PROBE_FIELDS
-              const spacings = normalizeProbeSpacings(probe)
-              const result = await page.evaluate(measureProbeInBrowser, {
-                probeName: probe.name,
-                selector: probe.selector,
-                fields,
-                spacings,
-              })
-              const record = applyProbeMeasurementResult({
-                probe: probe.name,
-                selector: probe.selector,
-                pageId: slideId,
-                pageIndex: n,
-                locale,
-                values: result.values,
-              }, result)
-              measuredByKey.set(probeEntryKey(record), record)
-            }
-          }
-        } finally {
-          await context.close().catch(() => undefined)
-        }
+          },
+        })
       }
 
       if (!session.signal.aborted && !measurementIncomplete && fullPagePatrol) {

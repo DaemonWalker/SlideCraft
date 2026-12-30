@@ -1,21 +1,14 @@
-import fs from 'node:fs/promises'
 import path from 'node:path'
 import { prepareHttpTarget, runSession } from '../lifecycle.ts'
 import { validateQaConfig } from '../config.ts'
 import {
-  applyCaptureCss,
-  buildPageUrl,
   canvasLocator,
-  ensureLocale,
   navigateToPage,
-  readDeckRuntimeInfo,
   resolveTargetLocalesStrict,
   resolveTargetSlides,
   resolveTargetSlidesStrict,
-  seedLocaleStorage,
 } from '../deck-info.ts'
 import { settlePage } from '../settle.ts'
-import { attachSignalCollectors } from '../page-signals.ts'
 import { measureDataOverflowInBrowser, measureDomOverflowInBrowser } from '../metrics.ts'
 import {
   collectTypographyFindingsInBrowser,
@@ -39,13 +32,14 @@ import {
   validateProbesConfig,
   type ProbeMeasurementRecord,
 } from '../probes.ts'
+import { prepareTargetPage } from '../navigation-recovery.ts'
 import {
-  captureNavigationFailureScreenshot,
-  nextNavFailureAction,
-  prepareTargetPage,
-  recoverTargetPage,
-  reportNavigationFailure,
-} from '../navigation-recovery.ts'
+  createPageScreenshotter,
+  handleSlideNavigationFailure,
+  probeDeckRuntimeInfo,
+  safeFilePart,
+  withLocalePageSession,
+} from '../page-visitor.ts'
 import type { CommandResult, QaConfig, Severity } from '../types.ts'
 
 function collectHiddenReducedMotionText(options: { excludeSelectors: string[] }) {
@@ -110,8 +104,6 @@ export interface VisualOptions {
   settleTimeoutMs?: number
 }
 
-const safeFilePart = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, '_')
-
 export async function runVisualCommand(options: VisualOptions = {}): Promise<CommandResult> {
   const cwd = path.resolve(options.cwd ?? process.cwd())
   const outDir = path.resolve(cwd, options.outDir ?? '.slidecraft-qa')
@@ -166,15 +158,13 @@ export async function runVisualCommand(options: VisualOptions = {}): Promise<Com
       const browser = session.browser!
       const viewport = { width: 1920, height: 1080 }
 
-      const probeContext = session.trackContext(await browser.newContext({ viewport, deviceScaleFactor: 1 }))
-      let runtimeInfo: Awaited<ReturnType<typeof readDeckRuntimeInfo>>
-      try {
-        const probePage = await probeContext.newPage()
-        await probePage.goto(buildPageUrl(baseUrl, 1, options.query), { waitUntil: 'domcontentloaded', timeout: 30_000 })
-        runtimeInfo = await readDeckRuntimeInfo(probePage)
-      } finally {
-        await probeContext.close().catch(() => undefined)
-      }
+      const runtimeInfo = await probeDeckRuntimeInfo({
+        browser,
+        baseUrl,
+        query: options.query,
+        viewport,
+        trackContext: (c) => session.trackContext(c),
+      })
       if (!runtimeInfo.slideCount) {
         throw new Error('无法从运行时外壳读取课件页数（.app-shell[data-slide-count] 缺失或为 0）。')
       }
@@ -234,279 +224,270 @@ export async function runVisualCommand(options: VisualOptions = {}): Promise<Com
 
       for (const locale of locales) {
         if (session.signal.aborted) { measurementIncomplete = true; break }
-        const context = session.trackContext(await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'no-preference' }))
-        try {
-          await seedLocaleStorage(context, locale)
-          const page = await context.newPage()
-          const signals = attachSignalCollectors(page)
-          await page.goto(buildPageUrl(baseUrl, targetSlides[0] ?? 1, options.query), { waitUntil: 'domcontentloaded', timeout: 30_000 })
-          await page.waitForSelector('[data-slidecraft-canvas]', { timeout: 20_000 })
-          await ensureLocale(page, locale)
-          await applyCaptureCss(page)
+        await withLocalePageSession({
+          browser,
+          locale,
+          baseUrl,
+          firstSlide: targetSlides[0] ?? 1,
+          query: options.query,
+          viewport,
+          reducedMotion: 'no-preference',
+          trackContext: (c) => session.trackContext(c),
+          signalOptions: { warnings: true },
+          run: async ({ page, signals }) => {
+            const getScreenshot = createPageScreenshotter(page, outDir)
+            let consecutiveNavFailures = 0
+            for (let i = 0; i < targetSlides.length; i += 1) {
+              const n = targetSlides[i]
+              if (session.signal.aborted) { measurementIncomplete = true; break }
 
-          let consecutiveNavFailures = 0
-          for (let i = 0; i < targetSlides.length; i += 1) {
-            const n = targetSlides[i]
-            if (session.signal.aborted) { measurementIncomplete = true; break }
-
-            const prep = await prepareTargetPage(page, n, locale)
-            if (!prep.ok) {
-              measurementIncomplete = true
-              if (session.signal.aborted) throw prep.error
-              consecutiveNavFailures += 1
-              const failShotRel = path.posix.join('screenshots', 'visual', `nav-failed-${String(n).padStart(2, '0')}-${safeFilePart(locale)}.png`)
-              const failShot = await captureNavigationFailureScreenshot(page, outDir, failShotRel)
-              reportNavigationFailure({
-                reporter: session.reporter,
-                rule: prep.rule,
-                phase: 'visual',
-                pageIndex: n,
-                locale,
-                error: prep.error,
-                screenshot: failShot,
-              })
-              signals.drain()
-              const action = nextNavFailureAction({
-                consecutiveFailures: consecutiveNavFailures,
-                hasNextPage: i + 1 < targetSlides.length,
-                signalAborted: session.signal.aborted,
-              })
-              if (action === 'break-locale') break
-              if (action === 'advance') continue
-              const nextN = targetSlides[i + 1]
-              if (nextN !== undefined) {
-                const recovered = await recoverTargetPage(page, buildPageUrl(baseUrl, 1, options.query), locale)
-                if (!recovered) break
+              const prep = await prepareTargetPage(page, n, locale)
+              if (!prep.ok) {
+                measurementIncomplete = true
+                consecutiveNavFailures += 1
+                const outcome = await handleSlideNavigationFailure({
+                  page,
+                  prep,
+                  reporter: session.reporter,
+                  phase: 'visual',
+                  pageIndex: n,
+                  locale,
+                  consecutiveFailures: consecutiveNavFailures,
+                  hasNextPage: i + 1 < targetSlides.length,
+                  nextPageNumber: targetSlides[i + 1],
+                  signal: session.signal,
+                  outDir,
+                  baseUrl,
+                  query: options.query,
+                  signals,
+                })
+                if (outcome === 'break') break
+                continue
               }
-              continue
-            }
-            consecutiveNavFailures = 0
-            const slideId = prep.slideId
-            visitedSlideIds.add(slideId)
-            const settle = await settlePage(page, { timeoutMs: settleTimeoutMs })
+              consecutiveNavFailures = 0
+              const slideId = prep.slideId
+              visitedSlideIds.add(slideId)
+              const settle = await settlePage(page, { timeoutMs: settleTimeoutMs })
 
-            const screenshotRel = path.posix.join('screenshots', 'visual', `${String(n).padStart(2, '0')}-${safeFilePart(slideId)}-${safeFilePart(locale)}.png`)
-            const screenshotAbs = path.join(outDir, screenshotRel)
-            await fs.mkdir(path.dirname(screenshotAbs), { recursive: true })
-            await canvasLocator(page).screenshot({ path: screenshotAbs, type: 'png' })
-            const canvasBox = await canvasLocator(page).boundingBox()
+              const screenshotRel = path.posix.join('screenshots', 'visual', `${String(n).padStart(2, '0')}-${safeFilePart(slideId)}-${safeFilePart(locale)}.png`)
+              await getScreenshot(screenshotRel)
+              const canvasBox = await canvasLocator(page).boundingBox()
 
-            const overflowCount = await page.evaluate(() => document.querySelectorAll('[data-slidecraft-canvas] [data-overflow]').length)
-            const domOverflow = config.domOverflow?.enabled !== false
-              ? await page.evaluate(measureDomOverflowInBrowser, {
-                  excludeSelectors: config.domOverflow?.excludeSelectors ?? [],
-                })
-              : []
-            const typographyChecked = typographyEnabled && !shouldSkipTypographySlide(config.typography?.excludeSlides, slideId, n)
-            const typographyFindings = typographyChecked
-              ? await page.evaluate(collectTypographyFindingsInBrowser, typographyOptions)
-              : []
+              const overflowCount = await page.evaluate(() => document.querySelectorAll('[data-slidecraft-canvas] [data-overflow]').length)
+              const domOverflow = config.domOverflow?.enabled !== false
+                ? await page.evaluate(measureDomOverflowInBrowser, {
+                    excludeSelectors: config.domOverflow?.excludeSelectors ?? [],
+                  })
+                : []
+              const typographyChecked = typographyEnabled && !shouldSkipTypographySlide(config.typography?.excludeSlides, slideId, n)
+              const typographyFindings = typographyChecked
+                ? await page.evaluate(collectTypographyFindingsInBrowser, typographyOptions)
+                : []
 
-            if (probesEnabled) {
-              for (const probe of (config.probes ?? []).filter((p) => isProbeApplicableToPage(p, n, slideId))) {
-                const result = await page.evaluate(measureProbeInBrowser, {
-                  probeName: probe.name,
-                  selector: probe.selector,
-                  fields: probe.fields?.length ? probe.fields : DEFAULT_PROBE_FIELDS,
-                  spacings: normalizeProbeSpacings(probe),
-                })
-                const record = applyProbeMeasurementResult({
-                  probe: probe.name,
-                  selector: probe.selector,
+              if (probesEnabled) {
+                for (const probe of (config.probes ?? []).filter((p) => isProbeApplicableToPage(p, n, slideId))) {
+                  const result = await page.evaluate(measureProbeInBrowser, {
+                    probeName: probe.name,
+                    selector: probe.selector,
+                    fields: probe.fields?.length ? probe.fields : DEFAULT_PROBE_FIELDS,
+                    spacings: normalizeProbeSpacings(probe),
+                  })
+                  const record = applyProbeMeasurementResult({
+                    probe: probe.name,
+                    selector: probe.selector,
+                    pageId: slideId,
+                    pageIndex: n,
+                    locale,
+                    screenshot: screenshotRel,
+                    values: result.values,
+                  }, result)
+                  measuredProbes.set(probeEntryKey(record), record)
+                }
+              }
+
+              const issuesBefore = session.reporter.issues.length
+              if (overflowCount > 0) {
+                const measured = await page.evaluate(measureDataOverflowInBrowser, { maxOffenders: 10 })
+                const topSelectors = measured.items
+                  .flatMap((item) => item.offenders.slice(0, 3).map((off) => off.selector))
+                  .filter((sel, idx, arr) => sel && arr.indexOf(sel) === idx)
+                  .slice(0, 5)
+                const baseMessage = `页面内容超出画布（${overflowCount} 个容器触发 data-overflow）`
+                const detailSuffix = topSelectors.length ? `；主要越界元素：${topSelectors.join(', ')}` : '；未定位到具体越界元素'
+                session.reporter.addIssue({
+                  rule: 'slide-overflow',
+                  phase: 'visual',
+                  message: `${baseMessage}${detailSuffix}`.slice(0, 280),
                   pageId: slideId,
+                  slideId,
                   pageIndex: n,
                   locale,
                   screenshot: screenshotRel,
-                  values: result.values,
-                }, result)
-                measuredProbes.set(probeEntryKey(record), record)
+                  selector: '[data-slidecraft-canvas] [data-overflow]',
+                  details: { count: overflowCount, items: measured.items },
+                })
               }
-            }
-
-            const issuesBefore = session.reporter.issues.length
-            if (overflowCount > 0) {
-              const measured = await page.evaluate(measureDataOverflowInBrowser, { maxOffenders: 10 })
-              const topSelectors = measured.items
-                .flatMap((item) => item.offenders.slice(0, 3).map((off) => off.selector))
-                .filter((sel, idx, arr) => sel && arr.indexOf(sel) === idx)
-                .slice(0, 5)
-              const baseMessage = `页面内容超出画布（${overflowCount} 个容器触发 data-overflow）`
-              const detailSuffix = topSelectors.length ? `；主要越界元素：${topSelectors.join(', ')}` : '；未定位到具体越界元素'
-              session.reporter.addIssue({
-                rule: 'slide-overflow',
-                phase: 'visual',
-                message: `${baseMessage}${detailSuffix}`.slice(0, 280),
-                pageId: slideId,
-                slideId,
-                pageIndex: n,
-                locale,
-                screenshot: screenshotRel,
-                selector: '[data-slidecraft-canvas] [data-overflow]',
-                details: { count: overflowCount, items: measured.items },
-              })
-            }
-            const drained = signals.drain()
-            for (const message of drained.pageErrors) {
-              session.reporter.addIssue({
-                rule: 'page-error',
-                phase: 'visual',
-                message: `页面未捕获异常：${message}`,
-                pageId: slideId,
-                slideId,
-                pageIndex: n,
-                locale,
-                screenshot: screenshotRel,
-              })
-            }
-            for (const message of drained.overflowWarnings) {
-              session.reporter.addIssue({
-                rule: 'slidecraft-overflow-warning',
-                phase: 'visual',
-                message: `框架溢出警告：${message}`,
-                pageId: slideId,
-                slideId,
-                pageIndex: n,
-                locale,
-                screenshot: screenshotRel,
-              })
-            }
-            for (const message of drained.otherSlideCraftWarnings) {
-              session.reporter.addIssue({
-                severity: 'warning',
-                rule: 'slidecraft-warning',
-                phase: 'visual',
-                message: `SlideCraft 警告：${message}`,
-                pageId: slideId,
-                slideId,
-                pageIndex: n,
-                locale,
-                screenshot: screenshotRel,
-              })
-            }
-            for (const message of drained.consoleErrors) {
-              session.reporter.addIssue({
-                severity: 'warning',
-                rule: 'console-error',
-                phase: 'visual',
-                message: `控制台错误：${message}`,
-                pageId: slideId,
-                slideId,
-                pageIndex: n,
-                locale,
-                screenshot: screenshotRel,
-              })
-            }
-            for (const src of settle.failedImages) {
-              session.reporter.addIssue({
-                rule: 'image-load-failed',
-                phase: 'visual',
-                message: `图片加载失败或未完成：${src}`,
-                pageId: slideId,
-                slideId,
-                pageIndex: n,
-                locale,
-                screenshot: screenshotRel,
-              })
-            }
-            if (settle.timedOut || settle.fontsTimedOut) {
-              session.reporter.addIssue({
-                severity: 'warning',
-                rule: 'settle-timeout',
-                phase: 'visual',
-                message: `页面 settle 超过预算或字体等待超时（duration=${settle.durationMs}ms，预算=${settleTimeoutMs}ms，fontsTimedOut=${settle.fontsTimedOut}）。`,
-                pageId: slideId,
-                slideId,
-                pageIndex: n,
-                locale,
-                screenshot: screenshotRel,
-                details: { timeoutMs: settleTimeoutMs, timedOut: settle.timedOut, fontsTimedOut: settle.fontsTimedOut },
-              })
-            }
-
-            for (const item of domOverflow) {
-              session.reporter.addIssue({
-                severity: config.domOverflow?.severity ?? 'warning',
-                rule: 'dom-overflow',
-                phase: 'visual',
-                message: `DOM 元素超出画布边界：${item.selector} "${item.text}"`,
-                pageId: slideId,
-                slideId,
-                pageIndex: n,
-                locale,
-                screenshot: screenshotRel,
-                selector: item.selector,
-                details: { logicalRect: item.logicalRect, overflowPx: item.overflowPx },
-              })
-            }
-
-            let typographyCount = 0
-            if (typographyChecked) {
-              const typoIssuesBefore = session.reporter.issues.length
-              for (const item of typographyFindings) {
+              const drained = signals.drain()
+              for (const message of drained.pageErrors) {
                 session.reporter.addIssue({
-                  severity: typographyOptions.severity,
-                  rule: item.rule,
-                  phase: 'typography',
-                  message: item.rule === 'typography-font-weight'
-                    ? `字重 ${item.fontWeight} 不在允许列表 [${(item.expectedFontWeights ?? []).join(', ')}]：${item.selector} "${item.text}"`
-                    : `字号 ${item.fontSize}px 小于最小允许值 ${item.expectedMinFontSize}px：${item.selector} "${item.text}"（字重 ${item.fontWeight}）`,
+                  rule: 'page-error',
+                  phase: 'visual',
+                  message: `页面未捕获异常：${message}`,
+                  pageId: slideId,
+                  slideId,
+                  pageIndex: n,
+                  locale,
+                  screenshot: screenshotRel,
+                })
+              }
+              for (const message of drained.overflowWarnings) {
+                session.reporter.addIssue({
+                  rule: 'slidecraft-overflow-warning',
+                  phase: 'visual',
+                  message: `框架溢出警告：${message}`,
+                  pageId: slideId,
+                  slideId,
+                  pageIndex: n,
+                  locale,
+                  screenshot: screenshotRel,
+                })
+              }
+              for (const message of drained.otherSlideCraftWarnings) {
+                session.reporter.addIssue({
+                  severity: 'warning',
+                  rule: 'slidecraft-warning',
+                  phase: 'visual',
+                  message: `SlideCraft 警告：${message}`,
+                  pageId: slideId,
+                  slideId,
+                  pageIndex: n,
+                  locale,
+                  screenshot: screenshotRel,
+                })
+              }
+              for (const message of drained.consoleErrors) {
+                session.reporter.addIssue({
+                  severity: 'warning',
+                  rule: 'console-error',
+                  phase: 'visual',
+                  message: `控制台错误：${message}`,
+                  pageId: slideId,
+                  slideId,
+                  pageIndex: n,
+                  locale,
+                  screenshot: screenshotRel,
+                })
+              }
+              for (const src of settle.failedImages) {
+                session.reporter.addIssue({
+                  rule: 'image-load-failed',
+                  phase: 'visual',
+                  message: `图片加载失败或未完成：${src}`,
+                  pageId: slideId,
+                  slideId,
+                  pageIndex: n,
+                  locale,
+                  screenshot: screenshotRel,
+                })
+              }
+              if (settle.timedOut || settle.fontsTimedOut) {
+                session.reporter.addIssue({
+                  severity: 'warning',
+                  rule: 'settle-timeout',
+                  phase: 'visual',
+                  message: `页面 settle 超过预算或字体等待超时（duration=${settle.durationMs}ms，预算=${settleTimeoutMs}ms，fontsTimedOut=${settle.fontsTimedOut}）。`,
+                  pageId: slideId,
+                  slideId,
+                  pageIndex: n,
+                  locale,
+                  screenshot: screenshotRel,
+                  details: { timeoutMs: settleTimeoutMs, timedOut: settle.timedOut, fontsTimedOut: settle.fontsTimedOut },
+                })
+              }
+
+              for (const item of domOverflow) {
+                session.reporter.addIssue({
+                  severity: config.domOverflow?.severity ?? 'warning',
+                  rule: 'dom-overflow',
+                  phase: 'visual',
+                  message: `DOM 元素超出画布边界：${item.selector} "${item.text}"`,
                   pageId: slideId,
                   slideId,
                   pageIndex: n,
                   locale,
                   screenshot: screenshotRel,
                   selector: item.selector,
-                  details: {
-                    fontWeight: item.fontWeight,
-                    fontSize: item.fontSize,
-                    allowedFontWeights: item.expectedFontWeights,
-                    minFontSize: item.expectedMinFontSize,
-                    text: item.text,
-                  },
+                  details: { logicalRect: item.logicalRect, overflowPx: item.overflowPx },
                 })
               }
-              const typoPageIssues = session.reporter.issues.slice(typoIssuesBefore)
-              typographyCount = typoPageIssues.filter((i) => i.severity === 'error').length
+
+              let typographyCount = 0
+              if (typographyChecked) {
+                const typoIssuesBefore = session.reporter.issues.length
+                for (const item of typographyFindings) {
+                  session.reporter.addIssue({
+                    severity: typographyOptions.severity,
+                    rule: item.rule,
+                    phase: 'typography',
+                    message: item.rule === 'typography-font-weight'
+                      ? `字重 ${item.fontWeight} 不在允许列表 [${(item.expectedFontWeights ?? []).join(', ')}]：${item.selector} "${item.text}"`
+                      : `字号 ${item.fontSize}px 小于最小允许值 ${item.expectedMinFontSize}px：${item.selector} "${item.text}"（字重 ${item.fontWeight}）`,
+                    pageId: slideId,
+                    slideId,
+                    pageIndex: n,
+                    locale,
+                    screenshot: screenshotRel,
+                    selector: item.selector,
+                    details: {
+                      fontWeight: item.fontWeight,
+                      fontSize: item.fontSize,
+                      allowedFontWeights: item.expectedFontWeights,
+                      minFontSize: item.expectedMinFontSize,
+                      text: item.text,
+                    },
+                  })
+                }
+                const typoPageIssues = session.reporter.issues.slice(typoIssuesBefore)
+                typographyCount = typoPageIssues.filter((i) => i.severity === 'error').length
+                session.reporter.addPage({
+                  pageId: slideId,
+                  slideId,
+                  pageIndex: n,
+                  locale,
+                  phase: 'typography',
+                  ok: typographyCount === 0,
+                  issueCount: typographyCount,
+                  warningCount: typoPageIssues.filter((i) => i.severity === 'warning').length,
+                  screenshot: screenshotRel,
+                })
+              }
+
+              const pageIssues = session.reporter.issues.slice(issuesBefore)
               session.reporter.addPage({
                 pageId: slideId,
                 slideId,
                 pageIndex: n,
                 locale,
-                phase: 'typography',
-                ok: typographyCount === 0,
-                issueCount: typographyCount,
-                warningCount: typoPageIssues.filter((i) => i.severity === 'warning').length,
+                phase: 'visual',
+                ok: !pageIssues.some((i) => i.severity === 'error'),
+                issueCount: pageIssues.filter((i) => i.severity === 'error').length,
+                warningCount: pageIssues.filter((i) => i.severity === 'warning').length,
                 screenshot: screenshotRel,
+                settleMs: settle.durationMs,
+                checks: {
+                  canvasWidth: canvasBox ? Math.round(canvasBox.width * 100) / 100 : null,
+                  canvasHeight: canvasBox ? Math.round(canvasBox.height * 100) / 100 : null,
+                  skippedInfiniteAnimations: settle.skippedInfinite,
+                  timedOutAnimations: settle.timedOutAnimations,
+                  settleTimedOut: Boolean(settle.timedOut),
+                  fontsTimedOut: Boolean(settle.fontsTimedOut),
+                  typographyChecked,
+                  typographyErrors: typographyCount,
+                },
               })
             }
-
-            const pageIssues = session.reporter.issues.slice(issuesBefore)
-            session.reporter.addPage({
-              pageId: slideId,
-              slideId,
-              pageIndex: n,
-              locale,
-              phase: 'visual',
-              ok: !pageIssues.some((i) => i.severity === 'error'),
-              issueCount: pageIssues.filter((i) => i.severity === 'error').length,
-              warningCount: pageIssues.filter((i) => i.severity === 'warning').length,
-              screenshot: screenshotRel,
-              settleMs: settle.durationMs,
-              checks: {
-                canvasWidth: canvasBox ? Math.round(canvasBox.width * 100) / 100 : null,
-                canvasHeight: canvasBox ? Math.round(canvasBox.height * 100) / 100 : null,
-                skippedInfiniteAnimations: settle.skippedInfinite,
-                timedOutAnimations: settle.timedOutAnimations,
-                settleTimedOut: Boolean(settle.timedOut),
-                fontsTimedOut: Boolean(settle.fontsTimedOut),
-                typographyChecked,
-                typographyErrors: typographyCount,
-              },
-            })
-          }
-        } finally {
-          await context.close().catch(() => undefined)
-        }
+          },
+        })
       }
 
       if (probesEnabled) {
@@ -565,92 +546,92 @@ export async function runVisualCommand(options: VisualOptions = {}): Promise<Com
 
         for (const locale of locales) {
           if (session.signal.aborted) break
-          const context = session.trackContext(await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce' }))
-          try {
-            await seedLocaleStorage(context, locale)
-            const page = await context.newPage()
-            const signals = attachSignalCollectors(page)
-            await page.goto(buildPageUrl(baseUrl, targetSlides[0] ?? 1, options.query), { waitUntil: 'domcontentloaded', timeout: 30_000 })
-            await page.waitForSelector('[data-slidecraft-canvas]', { timeout: 20_000 })
-            await ensureLocale(page, locale)
-            await applyCaptureCss(page)
-            await page.emulateMedia({ reducedMotion: 'reduce' })
+          await withLocalePageSession({
+            browser,
+            locale,
+            baseUrl,
+            firstSlide: targetSlides[0] ?? 1,
+            query: options.query,
+            viewport,
+            reducedMotion: 'reduce',
+            emulateReducedMotion: true,
+            trackContext: (c) => session.trackContext(c),
+            signalOptions: { warnings: true },
+            run: async ({ page, signals }) => {
+              const getScreenshot = createPageScreenshotter(page, outDir)
+              for (const n of targetSlides) {
+                if (session.signal.aborted) break
+                const slideId = await navigateToPage(page, n)
+                if (excludeSlides.some((s) => s === slideId || String(s) === String(n))) {
+                  signals.drain()
+                  continue
+                }
+                const settle = await settlePage(page, { timeoutMs: settleTimeoutMs })
+                const drainedRm = signals.drain()
+                const overflowCount = await page.evaluate(() => document.querySelectorAll('[data-slidecraft-canvas] [data-overflow]').length)
+                const hiddenTexts = await page.evaluate(collectHiddenReducedMotionText, { excludeSelectors })
 
-            for (const n of targetSlides) {
-              if (session.signal.aborted) break
-              const slideId = await navigateToPage(page, n)
-              if (excludeSlides.some((s) => s === slideId || String(s) === String(n))) {
-                signals.drain()
-                continue
-              }
-              const settle = await settlePage(page, { timeoutMs: settleTimeoutMs })
-              const drainedRm = signals.drain()
-              const overflowCount = await page.evaluate(() => document.querySelectorAll('[data-slidecraft-canvas] [data-overflow]').length)
-              const hiddenTexts = await page.evaluate(collectHiddenReducedMotionText, { excludeSelectors })
+                let screenshotRel: string | undefined
+                if (overflowCount > 0 || hiddenTexts.length > 0) {
+                  const rel = path.posix.join('screenshots', 'reduced-motion', `${String(n).padStart(2, '0')}-${safeFilePart(slideId)}-${safeFilePart(locale)}.png`)
+                  screenshotRel = await getScreenshot(rel)
+                }
 
-              let screenshotRel: string | undefined
-              if (overflowCount > 0 || hiddenTexts.length > 0) {
-                screenshotRel = path.posix.join('screenshots', 'reduced-motion', `${String(n).padStart(2, '0')}-${safeFilePart(slideId)}-${safeFilePart(locale)}.png`)
-                await fs.mkdir(path.dirname(path.join(outDir, screenshotRel)), { recursive: true })
-                await canvasLocator(page).screenshot({ path: path.join(outDir, screenshotRel), type: 'png' })
-              }
+                const issuesBefore = session.reporter.issues.length
+                if (overflowCount > 0) {
+                  session.reporter.addIssue({
+                    severity: rmSeverity,
+                    rule: 'reduced-motion-overflow',
+                    phase: 'reduced-motion',
+                    message: `reduced-motion 模式下出现 data-overflow（${overflowCount} 个元素）。`,
+                    pageId: slideId,
+                    slideId,
+                    pageIndex: n,
+                    locale,
+                    screenshot: screenshotRel,
+                  })
+                }
+                for (const item of hiddenTexts.slice(0, 10)) {
+                  session.reporter.addIssue({
+                    severity: rmSeverity,
+                    rule: 'reduced-motion-hidden-text',
+                    phase: 'reduced-motion',
+                    message: `reduced-motion 下应可见文字 opacity 为 0：${item.selector} "${item.text}"`,
+                    pageId: slideId,
+                    slideId,
+                    pageIndex: n,
+                    locale,
+                    screenshot: screenshotRel,
+                    selector: item.selector,
+                  })
+                }
+                for (const message of drainedRm.pageErrors) {
+                  session.reporter.addIssue({
+                    rule: 'page-error',
+                    phase: 'reduced-motion',
+                    message: `reduced-motion 模式页面异常：${message}`,
+                    pageId: slideId,
+                    slideId,
+                    pageIndex: n,
+                    locale,
+                  })
+                }
 
-              const issuesBefore = session.reporter.issues.length
-              if (overflowCount > 0) {
-                session.reporter.addIssue({
-                  severity: rmSeverity,
-                  rule: 'reduced-motion-overflow',
-                  phase: 'reduced-motion',
-                  message: `reduced-motion 模式下出现 data-overflow（${overflowCount} 个元素）。`,
+                const pageIssues = session.reporter.issues.slice(issuesBefore)
+                session.reporter.addPage({
                   pageId: slideId,
                   slideId,
                   pageIndex: n,
                   locale,
-                  screenshot: screenshotRel,
-                })
-              }
-              for (const item of hiddenTexts.slice(0, 10)) {
-                session.reporter.addIssue({
-                  severity: rmSeverity,
-                  rule: 'reduced-motion-hidden-text',
                   phase: 'reduced-motion',
-                  message: `reduced-motion 下应可见文字 opacity 为 0：${item.selector} "${item.text}"`,
-                  pageId: slideId,
-                  slideId,
-                  pageIndex: n,
-                  locale,
-                  screenshot: screenshotRel,
-                  selector: item.selector,
+                  ok: !pageIssues.some((i) => i.severity === 'error'),
+                  issueCount: pageIssues.filter((i) => i.severity === 'error').length,
+                  warningCount: pageIssues.filter((i) => i.severity === 'warning').length,
+                  settleMs: settle.durationMs,
                 })
               }
-              for (const message of drainedRm.pageErrors) {
-                session.reporter.addIssue({
-                  rule: 'page-error',
-                  phase: 'reduced-motion',
-                  message: `reduced-motion 模式页面异常：${message}`,
-                  pageId: slideId,
-                  slideId,
-                  pageIndex: n,
-                  locale,
-                })
-              }
-
-              const pageIssues = session.reporter.issues.slice(issuesBefore)
-              session.reporter.addPage({
-                pageId: slideId,
-                slideId,
-                pageIndex: n,
-                locale,
-                phase: 'reduced-motion',
-                ok: !pageIssues.some((i) => i.severity === 'error'),
-                issueCount: pageIssues.filter((i) => i.severity === 'error').length,
-                warningCount: pageIssues.filter((i) => i.severity === 'warning').length,
-                settleMs: settle.durationMs,
-              })
-            }
-          } finally {
-            await context.close().catch(() => undefined)
-          }
+            },
+          })
         }
       }
     },
