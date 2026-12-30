@@ -92,10 +92,7 @@ const bullets = computed(() => tm<string[]>('bullets'))
 - `slidecraft-qa visual` 与 `slidecraft-qa offline` 只遍历课件的 `deck.locales ?? [deck.defaultLocale]`（运行时不引入 Bridge：从 `.app-shell[data-locales]` 读取；也可被 `slidecraft.qa.config.ts` 的 `locales` 或 CLI `--locales` 覆盖）。**不会因为只启用 `zh-CN`、缺 `ja`/`en` 或固定文案在不同语言下不变而报错。**
 - 每个巡检语言使用干净的浏览器 `Context`，通过初始化脚本预置 `localStorage['slidecraft-locale']`（包 `try/catch`）并在打开后核对 `document.documentElement.lang`；若受限环境存储不可用导致不一致，则回退用真实 `LanguagePicker` UI（`data-locale` 定位）切换，并等待 `<html lang>` 更新后共享 `settlePage()` 再检查。
 - 非基础语言缺 `bullets`/`subtitle`/`notes` 等可选字段时按当前语言 → 课件 `defaultLocale` 回退；冒烟测试另外用真实键盘（focus、Enter、方向键、Escape、`aria-expanded`）和 `data-locale` 点击验证选择器本身可用及 `<html lang>` 变化。框架界面按钮等 `app.*` 文案仍按 `当前语言 → 'zh-CN'` 字典回退，与课件内容回退相互独立。
-- 阶段 5 的 P1 检查同样按课件语言策略工作：
-  - 缩略拼图 `sheets` 默认按 `locale` 分组生成不同拼图文件（如 `sheet-01-zh-CN.jpg`），避免不同语言的截图混在同一张走查图里；`sheets.json` 逐项记录每格的 `locale`、`pageId`、`pageIndex` 与原截图路径。
-  - `probes` 基线条目键格式为 `<locale>#<pageIndex>:<pageId>:<probeName>`，同一探针在不同语言的布局分别记录与比较；`--locales` 局部运行/更新只处理对应语言范围。
-  - `typography` pass 在 `visual` 中按本轮 `locales` 逐语言扫描，issue 带 `locale`；文案与 `messages` 的 `snapshot`/`verify-snapshot` 保真对比覆盖所有已提供的语言键（语言文案改动默认会被 `content.<slideId>.<locale>...` 路径报告，样式保真任务不要混入文案改动）。
+- 高级 QA 能力同样遵循课件的 `locales` 策略：`sheets` 默认按语言分组拼图，`probes` 按语言分别记录和比较基线，`typography` 逐语言扫描，`snapshot`/`verify-snapshot` 覆盖快照中所有已提供语言的内容键。配置与字段格式见 [`packages/qa/docs/advanced-checks.md`](../packages/qa/docs/advanced-checks.md)。
 
 ## 5. 语言持久化
 

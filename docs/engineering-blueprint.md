@@ -106,14 +106,12 @@ export default {
 }
 ```
 
-也可以从 `@slidecraft/qa` 导入 `engineeringBlueprintTypographyProfile`（仅 QA/Node 脚本使用，不要在页面组件或入口 import QA）查看其具体参数。它固定对应本节规范：
+也可以从 `@slidecraft/qa` 导入 `engineeringBlueprintTypographyProfile`（仅 Node/QA 脚本使用）查看参数。预设规则为 `allowedFontWeights: [400, 600, 700, 800]`、`minFontSize: 20`、`severity: 'error'`；开启后 `visual` 追加 `phase: 'typography'` pass，也可在 `slidecraft.qa.config.ts` 中继续追加自定义 `exceptions`。
 
-- `allowedFontWeights: [400, 600, 700, 800]`，`minFontSize: 20`（读取 computed 逻辑 CSS px），默认 `severity: 'error'`；开启后 `slidecraft-qa visual` 自动执行 `phase: 'typography'` 独立 pass（也可 `--typography`/`--no-typography` 临时覆盖开关），违规规则为 `typography-font-weight` / `typography-font-size`（可用 `rules` 调整 severity），超规时非零退出。
-- 18px 例外用**语义选择器** `exceptions` 表达，且例外元素内部仍检查允许字重：`.slide__eyebrow`、`.slide__duration`、`.slide__footer`（页脚及其内部文本）、`.title-layout__eyebrow`、`.tag-list`、`.callout strong`（结论短标签）、`.metric__label`、`.process-layout__number`、`.bp-number`、`.code-block__caption`、三类图表 `figcaption`、`.sequence-diagram__message-label` 以及通用标记属性 `[data-font-size-exception]`。
-- **自定义编号/短标签**：页面里另有 18px 的编号或短标签（如蓝图示例 `.outline-index`、`.arch-notes__index`，示例源码已加此属性）时，给该元素加 `data-font-size-exception` 属性即可被语义例外识别，无需把课件专属 class 写进 profile；也可在 `config.typography.exceptions` 追加自定义语义选择器（追加合并，不会覆盖掉 profile 内置例外）。
-- **SVG 组件内部次级说明的明确边界**：`ArchitectureDiagram` 内置 SVG 节点次级说明类 `.architecture-diagram__node-description` 是组件固定的 `14px / 400` 图形内部标签（不是页面正文或通用标签，直接放大到 18px 会溢出节点图形）。profile 如实把这一个明确的组件内部图形标签类列入 `exceptions`，而不放宽普通 HTML/SVG 正文或自定义 SVG 文字的 20px 下限（自定义 SVG 正文/标签请按 §4.2 使用 22px / 18px 的 `.bp-svg-text` / `.bp-svg-subtext`）。若配置了 `typography.exceptionMinFontSize` 还可对例外区域再设统一字号下限（profile 默认不设该值）。
-- 扫描跳过不可见元素与 `data-qa-ignore`/`aria-hidden`，嵌套同文本去重只报最具体元素，报告含 `pageId`、`locale`、`selector`、实际字重与字号。
-- 实测验证：对 `decks/blueprint` 在 `zh-CN`、`ja`、`en` 三语言 × 9 页（27 个组合）运行启用该 profile 的 `visual`，结果 0 `error` / 0 `warning` 全部通过；示例也复制在外部独立工程 `examples/external-blueprint/` 中默认启用并通过了全套 `check:visual`。
+- **自定义编号/短标签**：蓝图允许的 18px 位置（eyebrow、页脚、结论短标签、`.bp-number` 等）已在预设 `exceptions` 中列出。课件另有的 18px 编号或短标签（如 `.outline-index`、`.arch-notes__index`）加 `data-font-size-exception` 属性即可，不必把业务 class 写进通用规则；例外元素内部仍检查允许字重。
+- **组件内置 SVG 特例**：`ArchitectureDiagram` 节点内的固定次级说明 `.architecture-diagram__node-description` 为组件固化的 `14px / 400` 图形内部标签，放大到 18px 会撑破节点，因此仅此一个内部类被列入预设例外。普通正文、自定义 HTML/SVG 文字不放宽 20px 下限（自定义 SVG 按 §4.2 使用 `.bp-svg-text` / `.bp-svg-subtext`）。
+
+完整的合并规则、扫描跳过口径、issue 字段和 `exceptionMinFontSize` 说明见 [`packages/qa/docs/advanced-checks.md`](../packages/qa/docs/advanced-checks.md)；已在 `decks/blueprint` 与 `examples/external-blueprint` 实测通过。
 
 ## 3. 页面密度 `density` 与空间分配
 
@@ -227,7 +225,7 @@ const { t } = useSlideI18n()
 5. **执行验收**：
    - 在根目录 `npm run typecheck` 通过，并在 `app/` 执行 `npm run check && npm run build`（或 `npm run check:content -- --entry ../decks/my-course/index.ts`）。
    - 逐页查看 `1920 × 1080` 画布，无 `[SlideCraft]` 溢出警告、无红色溢出轮廓。
-   - 切换中、日、英三种语言，标题保持 48px，长文本不撑破卡片或代码区。
+   - 切换本课件 `locales` 声明的语言（内置示例为中、日、英），标题保持 48px，长文本不撑破卡片或代码区。
    - 需要机器锁定本节字阶时，在 `slidecraft.qa.config.ts` 配置 `typography: { enabled: true, preset: 'engineering-blueprint' }` 并运行 `slidecraft-qa visual`（或在 `examples/external-blueprint` 直接参考已启用配置）。
    - 在系统开启 `prefers-reduced-motion` 时入场动画自动关闭（全局样式已强制降级）。
    - 对比未启用本主题时默认课件的外观无变化。

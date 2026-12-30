@@ -76,7 +76,7 @@ npm run build            # typecheck + vite build（单文件内嵌 + moduleGrap
 
 迁移说明位置固定在 [`packages/core/MIGRATION.md`](../../packages/core/MIGRATION.md)（也在 `packages/core/README.md` 链接），包含 SemVer 兼容性约定与按版本迁移记录。**不承诺升级后课件代码完全不用改**。
 
-### 标准上游升级流程（方案 §13）
+### 标准上游升级流程
 
 1. 修改上游版本或 `package.json` 依赖后，在本目录运行 `npm install`（更新 `file:` 链接与 `package-lock.json`）。
 2. 运行 `npm run typecheck`、`npm run check:content`、`npm run build`。
@@ -86,7 +86,7 @@ npm run build            # typecheck + vite build（单文件内嵌 + moduleGrap
 
 ### 本工程真实升级演练结果（0.1.0 → 临时 0.1.1 → 恢复 0.1.0）
 
-本次在 Windows + Node v26.15.0 实测了方案 §13 完整闭环（脚本 `try/finally` 恢复，演练数据也记录在 `packages/core/MIGRATION.md`）：
+本次在 Windows + Node v26.15.0 实测了上述标准上游升级完整闭环（脚本 `try/finally` 恢复，演练数据也记录在 `packages/core/MIGRATION.md`）：
 
 1. 初始锁文件 `../../packages/core` 版本与解析版本均为 `0.1.0`；临时把 `packages/core/package.json` 版本改为 `0.1.1`（源码无破坏性变更）。
 2. 本目录执行 `npm install`（0.69s），锁文件 `../../packages/core.version` 与 `node_modules/@slidecraft/core/package.json` 均刷新为 **`0.1.1`**。

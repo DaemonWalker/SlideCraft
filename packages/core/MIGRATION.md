@@ -13,7 +13,7 @@
 
 ## 标准升级流程（`file:` 本地依赖）
 
-1. 阅读本文件的迁移记录与 `packages/core/README.md` 的 exports/公共导出契约。
+1. 阅读本文件的迁移记录与 [`README.md`](README.md) 的 exports/公共导出契约。
 2. 若升级来自本地源码路径或版本号变更，在外部课件目录执行 `npm install`（刷新 `package-lock.json` 与 `file:` 链接），确认 `package.json` 中 `"@slidecraft/core"` / `"@slidecraft/qa"` 指向预期位置。
 3. 依次运行：
    ```bash
@@ -32,15 +32,6 @@
 ### 0.1.0（当前基线）
 
 - 首个按包边界源码导出的 `@slidecraft/core` 版本：提供 `./`（`./src/index.ts`）、`./vite`（`attachmentLimits`）与两个样式子路径导出；不包含破坏性迁移项。
-- 多屏演讲者模式、Window Management 权限、跨屏全屏和用户激活顺序相关能力，升级后仍需按人工实机清单在有副屏的环境验收，不能仅靠无头自动化结论放行。
+- 多屏演讲者模式、Window Management 权限、跨屏全屏和用户激活顺序相关能力，升级后仍需在有副屏的环境按[离线验收清单](../../docs/deployment.md#离线验收清单)做实机验收，不能仅靠无头自动化结论放行。
 
-## 升级流程实测演练记录（0.1.0 → 临时 0.1.1 patch）
-
-在阶段 5 对独立工程 `examples/external-blueprint`（不加入根 `workspaces`，`@slidecraft/core: file:../../packages/core`）执行了真实升级与回退闭环：
-
-1. 升级前 `package-lock.json` 中 `../../packages/core` 条目版本与 `node_modules/@slidecraft/core` 解析版本均为 `0.1.0`。
-2. 临时把上游 `packages/core/package.json` 版本改为 `0.1.1`（源码无破坏性变更），在外部工程执行 `npm install`（0.69s）：锁文件中 `../../packages/core.version` 与 `node_modules/@slidecraft/core/package.json` 版本均刷新为 `0.1.1`。
-3. 在 `0.1.1` 状态下依次实测退出码全部为 0：`npm run typecheck`（4.39s）、`npm run check:content`（3.22s）、`npm run build`（11.43s）、`npm run check:visual`（22.28s，含蓝图 typography profile、probes 基线比较与 reduced-motion pass）、`npm run check:smoke`（8.94s）、`npm run check:offline`（26.22s）与 `npm ls @slidecraft/core`（0.63s）。构建产物 `dist/index.html` 为 277,243 B。
-4. 恢复上游 `packages/core/package.json` 与外部 `package.json` 原始字节、再运行一次 `npm install` 同步安装树并核对锁文件恢复为原始字节（根 `package-lock.json` 全程未变）；恢复后锁文件与 `node_modules` 中 core 版本均回到 `0.1.0`，外部工程 `npm ls` 与根 `npm ls --depth=0` 退出码均为 0。
-
-该演练验证了 `file:` 符号链接模式下上游 patch 版本变更 → 锁文件刷新 → 类型/内容/构建/视觉/冒烟/离线回归 → 回退的完整闭环。若未来升级为预构建 `dist` 或 tarball/Git 依赖，流程相同，但上游需先产出对应发布产物。
+上述流程已在 `examples/external-blueprint` 执行过 `0.1.0 → 临时 0.1.1 → 恢复 0.1.0` 的升级与回退验证，确认锁文件刷新、完整回归和现场恢复可用；逐步骤记录见 [`examples/external-blueprint/README.md`](../../examples/external-blueprint/README.md#标准上游升级流程)。若未来升级为预构建 `dist` 或 tarball/Git 依赖，流程相同，但上游需先产出对应发布产物。

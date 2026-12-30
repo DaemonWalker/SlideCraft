@@ -2,53 +2,36 @@
 
 ## 1. 准备环境
 
-需要 Node.js 22.18 或更高版本（推荐 Node.js 24）以及随 Node.js 安装的 npm。仓库使用根目录 npm workspaces 统一管理依赖（`app`、`packages/*`、`decks/*`）。
+需要 **Node.js 22.18+**（推荐 Node.js 24）与 npm。仓库使用根目录 npm workspaces（`app`、`packages/*`、`decks/*`）和唯一的根 `package-lock.json`。
 
 ## 2. 安装并启动
 
-从项目根目录执行：
+从仓库根目录执行：
 
 ```bash
 npm install
 npm run dev
 ```
 
-`npm run dev` 会自动转发到 `app` 工作区的 Vite 开发服务器。也可以 `cd app` 后直接执行 `npm run dev`（无需在 `app/` 单独 `npm install`）。
+开发服务器默认端口为 `7100`（占用时顺延）。默认加载 `decks/demo`，访问 `http://localhost:7100/?deck=blueprint` 可预览内置工程蓝图示例。
 
-开发服务器默认使用 7100 端口；如果已被占用，会自动尝试下一个可用端口。启动后打开终端输出的本地地址。
-
-可用脚本：
+常用根目录命令（完整脚本表见[开发规范](development.md#根目录脚本)）：
 
 | 命令 | 用途 |
 | --- | --- |
-| `npm run dev` | 启动开发服务器 |
-| `npm run typecheck` | 执行 `app` 类型检查（含 `templates/slides`）；core 自身可运行 `npm run typecheck:core` |
+| `npm run dev` / `npm run dev:showcase` | 预览默认课件／组件展示站 |
+| `npm run typecheck` | 检查 core、`app`（含 `templates/slides`）和 `@slidecraft/qa` 类型 |
 | `npm run check` | 类型检查 + demo 与 blueprint 内容检查 |
-| `npm run build` | 执行 TypeScript 类型检查并构建普通课件单文件 |
-| `npm run build:offline` | 当前等同于 `npm run build`，生成单文件离线版 |
-| `npm run preview` | 预览构建结果 |
+| `npm run build` | 类型检查并生成普通课件单文件 `app/dist/index.html` |
+| `npm run check:offline` | 普通构建后做 `file://` 断网检查 |
 
-`dev` 和 `preview` 脚本均已监听 `0.0.0.0`；需要覆盖端口时，在 `--` 后传入 Vite 参数。
+如需 `preview` 或 `build:offline`，在 `app/` 目录运行对应脚本（或 `npm run <script> --workspace slidecraft-vue`）。安装依赖仍在根目录执行，不要在 `app/` 单独生成 lockfile。
 
 ## 3. 使用演示功能
 
-| 功能 | 操作 |
-| --- | --- |
-| 下一页 | `→`、`PageDown`、`Space` 或底部右侧按钮 |
-| 上一页 | `←`、`PageUp` 或底部左侧按钮 |
-| 首页 / 末页 | `Home` / `End` |
-| 页面总览 | `O` 或工具栏“总览”，点击条目跳转 |
-| 当前页讲师备注 | `N` 或工具栏“备注” |
-| 进入 / 退出全屏 | `F` 或工具栏“全屏” |
-| 多屏演讲者模式 | 在支持 Window Management API 的 Chrome／Edge 中点击工具栏“演讲者”，授权后自动布置双屏；权限或自动跨屏全屏失败时进入兼容模式，将观众窗口手动移到副屏并点击“全屏” |
-| 快捷键帮助 | `?` 或工具栏帮助按钮 |
-| 关闭弹层 / 退出全屏 | `Esc` |
-| 触屏翻页 | 单指水平滑动 |
-| 定位页面 | 地址末尾使用 `#/1`、`#/2` 等 |
-| 放大图片 | 点击使用 `ImageFigure` 的图片；`Esc`、遮罩或关闭按钮退出 |
-| 切换语言 | 工具栏右上角语言菜单 |
+常用操作：方向键 / `PageDown` / `Space` 翻页，`O` 总览，`N` 备注，`F` 全屏，`?` 帮助，`Esc` 关闭弹层，地址栏 `#/1`、`#/2` 直接定位。完整按键表见[根 README](../README.md#演示操作)。
 
-语言选择保存在当前浏览器的 `localStorage` 中。`http://` 和 `file://` 的存储区域可能独立，清除浏览器数据后会恢复中文。
+点击 `ImageFigure` 图片可放大查看；右上角语言菜单切换界面与课件语言。语言选择保存在 `localStorage['slidecraft-locale']`，受限 `file://` 策略下刷新后可能恢复初始语言，当次切换不受影响。
 
 ## 4. 使用演讲者模式
 
@@ -96,16 +79,8 @@ npm run dev
 
 ## 5. 尝试第一次修改
 
-1. 在 `decks/demo/slides/<id>/` 中选择一个示例页面目录（如 `canvas/`）。
-2. 修改页面结构时编辑该目录的 `Slide.vue`（组件与 `useSlideI18n` 从 `@slidecraft/core` 导入）。
-3. 修改可见文案或备注时编辑同目录 `index.ts` 中 `content` 下对应语言的对象（如 `'zh-CN'`、`ja`、`en`），不要改 `packages/core/src/i18n/index.ts`。
-4. 在浏览器中检查页面并切换语言，确认没有缺漏或溢出；非基础语言省略的字段会自动回退到课件 `defaultLocale`。
-5. 在 `app/` 执行 `npm run check` 和 `npm run build` 验证类型、内容与单文件构建。想新建自己的课件或复制现成页面骨架时，阅读[课件制作](authoring.md)中的 `templates/slides/` 模板与 `examples/external-minimal/` 外部课件说明。
+1. 在 `decks/demo/slides/<id>/` 中选择一个页面目录，结构编辑 `Slide.vue`，文案编辑同目录 `index.ts` 中对应语言的 `content`；不要改 `packages/core/src/i18n/index.ts`。
+2. 在仓库根目录运行 `npm run check`（类型检查 + 内容检查），长文本或结构调整再按[任务验证矩阵](development.md#按任务类型选择验证)追加检查。
+3. 浏览器中切换已启用语言，确认无缺漏或溢出；非基础语言省略字段会回退到课件 `defaultLocale`。
 
-当前页面标题、章节、时长和备注都从各页 `content` 统一读取并注册到 `decks.<deck.id>`，不在 `decks/demo/index.ts` 中重复维护平铺字段。
-
-## 下一步
-
-- 创建独立课件：阅读[课件制作](authoring.md)。
-- 查找组件参数：阅读[组件参考](components.md)。
-- 生成可发送的 HTML：阅读[构建与交付](deployment.md)。
+新建课件、复制公共模板或搭建独立外部工程见[课件制作](authoring.md)。
