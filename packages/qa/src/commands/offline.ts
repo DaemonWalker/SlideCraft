@@ -19,6 +19,7 @@ import {
   seedLocaleStorage,
 } from '../deck-info.ts'
 import { settlePage } from '../settle.ts'
+import { measureDataOverflowInBrowser } from '../metrics.ts'
 import { attachSignalCollectors } from '../page-signals.ts'
 import {
   captureNavigationFailureScreenshot,
@@ -215,18 +216,27 @@ export async function runOfflineCommand(options: OfflineOptions = {}): Promise<C
             externalCursor = externalRequests.length
             const issuesBefore = session.reporter.issues.length
             if (overflowCount > 0) {
+              const measured = await page.evaluate(measureDataOverflowInBrowser, { maxOffenders: 10 })
+              const topSelectors = measured.items
+                .flatMap((item) => item.offenders.slice(0, 3).map((off) => off.selector))
+                .filter((sel, idx, arr) => sel && arr.indexOf(sel) === idx)
+                .slice(0, 5)
+              const baseMessage = `离线模式页面内容超出画布（${overflowCount} 个容器触发 data-overflow）`
+              const detailSuffix = topSelectors.length ? `；主要越界元素：${topSelectors.join(', ')}` : '；未定位到具体越界元素'
               const screenshotRel = path.posix.join('screenshots', 'offline', `${String(n).padStart(2, '0')}-${slideId}-${locale}.png`)
               await fs.mkdir(path.dirname(path.join(outDir, screenshotRel)), { recursive: true })
               await canvasLocator(page).screenshot({ path: path.join(outDir, screenshotRel), type: 'png' })
               session.reporter.addIssue({
                 rule: 'slide-overflow',
                 phase: 'offline',
-                message: `离线模式检测到 data-overflow（${overflowCount} 个元素）。`,
+                message: `${baseMessage}${detailSuffix}`.slice(0, 280),
                 pageId: slideId,
                 slideId,
                 pageIndex: n,
                 locale,
                 screenshot: screenshotRel,
+                selector: '[data-slidecraft-canvas] [data-overflow]',
+                details: { count: overflowCount, items: measured.items },
               })
             }
             const drained = signals.drain()

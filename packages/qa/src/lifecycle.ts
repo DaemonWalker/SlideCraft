@@ -1,4 +1,3 @@
-import path from 'node:path'
 import type { Browser, BrowserContext } from 'playwright-core'
 import { launchEdge, probeBaseUrl, QaSetupError } from './browser.ts'
 import { resolveViteConfigFile, startQaServer, type QaServerHandle } from './server.ts'
@@ -292,7 +291,3 @@ export async function prepareHttpTarget(
   return { baseUrl, port }
 }
 
-export function resolveOutDir(cwd: string, outDir?: string, commandSubdir?: string): string {
-  const base = outDir ? path.resolve(cwd, outDir) : path.join(cwd, '.slidecraft-qa')
-  return commandSubdir ? path.join(base, commandSubdir) : base
-}

@@ -1,17 +1,15 @@
 <script setup lang="ts">
 import { ArrowRight } from '@lucide/vue'
+import type { StepItem } from '../types'
 
-export interface FlowItem {
-  title: string
-  description?: string
-}
+export interface FlowItem extends StepItem {}
 
-withDefaults(defineProps<{ items: FlowItem[] }>(), { items: () => [] })
+withDefaults(defineProps<{ items?: FlowItem[] }>(), { items: () => [] })
 </script>
 
 <template>
   <div class="flow-diagram">
-    <template v-for="(item, index) in items" :key="item.title">
+    <template v-for="(item, index) in items" :key="`${item.title}-${index}`">
       <div class="flow-diagram__node">
         <strong>{{ item.title }}</strong>
         <span v-if="item.description">{{ item.description }}</span>

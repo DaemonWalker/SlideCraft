@@ -168,16 +168,22 @@ watch(prefersReducedMotion, (reduced) => {
   }
 })
 
+const showFullStatic = () => {
+  clearTimer()
+  resumeAction = undefined
+  pausedByVisibility = false
+  isPlaying.value = false
+  setProgress(props.tokens.length)
+}
+
 watch(() => props.tokens, () => {
-  reset()
+  if (props.autoPlay) reset()
+  else showFullStatic()
 })
 
 watch(() => props.autoPlay, (enabled) => {
-  if (enabled) {
-    play()
-  } else if (isPlaying.value) {
-    pause()
-  }
+  if (enabled) play()
+  else showFullStatic()
 })
 
 onMounted(() => {
@@ -190,12 +196,10 @@ onMounted(() => {
 })
 
 onActivated(() => {
-  if (prefersReducedMotion.value) {
-    setProgress(props.tokens.length)
-  } else if (props.autoPlay) {
-    reset()
+  if (prefersReducedMotion.value || !props.autoPlay) {
+    showFullStatic()
   } else {
-    resumeTimer()
+    reset()
   }
 })
 

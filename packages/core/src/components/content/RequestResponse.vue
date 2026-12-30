@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from '../../i18n'
 
 export interface HttpRequest {
   method: string
@@ -23,24 +24,28 @@ const props = withDefaults(defineProps<{
   caption?: string
   requestLabel?: string
   responseLabel?: string
+  headersLabel?: string
+  bodyLabel?: string
 }>(), {
-  response: undefined,
   caption: '',
-  requestLabel: 'Request',
-  responseLabel: 'Response',
 })
 
+const { t } = useI18n()
+const resolvedRequestLabel = computed(() => props.requestLabel ?? t('app.requestResponse.requestLabel'))
+const resolvedResponseLabel = computed(() => props.responseLabel ?? t('app.requestResponse.responseLabel'))
+const resolvedHeadersLabel = computed(() => props.headersLabel ?? t('app.requestResponse.headersLabel'))
+const resolvedBodyLabel = computed(() => props.bodyLabel ?? t('app.requestResponse.bodyLabel'))
 const requestHeaders = computed(() => Object.entries(props.request.headers ?? {}))
 const responseHeaders = computed(() => Object.entries(props.response?.headers ?? {}))
 </script>
 
 <template>
-  <section class="request-response" :aria-label="caption || `${requestLabel} / ${responseLabel}`">
+  <section class="request-response" :aria-label="caption || `${resolvedRequestLabel} / ${resolvedResponseLabel}`">
     <header v-if="caption" class="request-response__caption">{{ caption }}</header>
     <div class="request-response__panels" :class="{ 'request-response__panels--single': !response }">
       <article class="http-panel">
         <header class="http-panel__header">
-          <span class="http-panel__label">{{ requestLabel }}</span>
+          <span class="http-panel__label">{{ resolvedRequestLabel }}</span>
           <div class="http-panel__endpoint">
             <strong class="http-panel__method" :class="`http-panel__method--${request.method.toLowerCase()}`">{{ request.method }}</strong>
             <code>{{ request.path }}</code>
@@ -48,7 +53,7 @@ const responseHeaders = computed(() => Object.entries(props.response?.headers ??
           <p v-if="request.description">{{ request.description }}</p>
         </header>
         <div v-if="requestHeaders.length" class="http-panel__section">
-          <h3>Headers</h3>
+          <h3>{{ resolvedHeadersLabel }}</h3>
           <dl class="http-panel__headers">
             <template v-for="[key, value] in requestHeaders" :key="key">
               <dt>{{ key }}</dt><dd>{{ value }}</dd>
@@ -56,7 +61,7 @@ const responseHeaders = computed(() => Object.entries(props.response?.headers ??
           </dl>
         </div>
         <div v-if="request.body" class="http-panel__section">
-          <h3>Body</h3>
+          <h3>{{ resolvedBodyLabel }}</h3>
           <pre>{{ request.body }}</pre>
         </div>
       </article>
@@ -64,7 +69,7 @@ const responseHeaders = computed(() => Object.entries(props.response?.headers ??
       <article v-if="response" class="http-panel">
         <header class="http-panel__header">
           <div class="http-panel__response-line">
-            <span class="http-panel__label">{{ responseLabel }}</span>
+            <span class="http-panel__label">{{ resolvedResponseLabel }}</span>
             <span v-if="response.duration" class="http-panel__duration">{{ response.duration }}</span>
           </div>
           <div class="http-panel__status" :class="Number(response.status) >= 400 ? 'http-panel__status--error' : 'http-panel__status--success'">
@@ -73,7 +78,7 @@ const responseHeaders = computed(() => Object.entries(props.response?.headers ??
           </div>
         </header>
         <div v-if="responseHeaders.length" class="http-panel__section">
-          <h3>Headers</h3>
+          <h3>{{ resolvedHeadersLabel }}</h3>
           <dl class="http-panel__headers">
             <template v-for="[key, value] in responseHeaders" :key="key">
               <dt>{{ key }}</dt><dd>{{ value }}</dd>
@@ -81,7 +86,7 @@ const responseHeaders = computed(() => Object.entries(props.response?.headers ??
           </dl>
         </div>
         <div v-if="response.body" class="http-panel__section">
-          <h3>Body</h3>
+          <h3>{{ resolvedBodyLabel }}</h3>
           <pre>{{ response.body }}</pre>
         </div>
       </article>

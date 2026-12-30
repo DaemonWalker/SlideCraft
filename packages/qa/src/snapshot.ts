@@ -59,7 +59,7 @@ export async function loadDeckForSnapshot(options: {
     const mod = await server.ssrLoadModule(entry)
     const deck = resolveDeckExport(mod as Record<string, unknown>)
     if (!deck) throw new Error(`课件入口未导出包含 slides 数组的 DeckDefinition：${entry}`)
-    const contentIssues = validateDeckDefinition(deck, { file: entry })
+    const contentIssues = validateDeckDefinition(deck, { file: entry, cwd: options.cwd })
     if (contentIssues.length) {
       const summary = contentIssues.slice(0, 5).map((i) => `${i.path} (${i.rule})`).join('; ')
       throw new Error(`课件内容结构不合法，拒绝生成/核对快照（共 ${contentIssues.length} 项：${summary}）`)

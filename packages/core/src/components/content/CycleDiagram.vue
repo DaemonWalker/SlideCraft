@@ -1,10 +1,9 @@
 <script setup lang="ts">
 import { computed, useId, watch } from 'vue'
+import { useI18n } from '../../i18n'
+import type { StepItem } from '../types'
 
-export interface CycleStep {
-  title: string
-  description?: string
-}
+export interface CycleStep extends StepItem {}
 
 interface NodePosition {
   x: number
@@ -16,13 +15,17 @@ const props = withDefaults(defineProps<{
   activeStep?: number
   centerLabel?: string
   caption?: string
+  ariaLabel?: string
   width?: number
 }>(), {
   activeStep: 0,
   centerLabel: '',
   caption: '',
+  ariaLabel: '',
   width: 1400,
 })
+
+const { t } = useI18n()
 
 const markerId = useId()
 const items = computed(() => props.items.slice(0, 5))
@@ -120,7 +123,7 @@ watch(() => props.items.length, (count) => {
       <svg
         :viewBox="`0 0 ${width} ${height}`"
         role="img"
-        :aria-label="caption || 'Cycle diagram'"
+        :aria-label="ariaLabel || caption || t('app.cycleDiagram.ariaLabel')"
         preserveAspectRatio="xMidYMid meet"
       >
         <defs>

@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { createContentCheckServer, checkDeckContent } from '../scripts/content-check.mjs'
+import { createContentCheckServer, checkDeckContent } from '@slidecraft/qa/content'
 
 const testsDir = path.dirname(fileURLToPath(import.meta.url))
 const repoRoot = path.resolve(testsDir, '..', '..')

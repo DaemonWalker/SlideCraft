@@ -1,9 +1,11 @@
-import { readFileSync, existsSync } from 'node:fs'
+import { readFileSync, realpathSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ViteDevServer } from 'vite'
 import { allocateOsPort, detachViteSignalHooks, findCoreRoot, snapshotProcessSignalHooks } from './server.ts'
+import { QaPeerMissingError } from './errors.ts'
+import type { Severity } from './types.ts'
 
 export const SUPPORTED_LOCALES = ['zh-CN', 'ja', 'en']
 export const DECK_THEMES = ['default', 'engineering-blueprint']
@@ -24,31 +26,80 @@ export interface ContentIssue {
   path: string
   message: string
   suggestion: string
+  severity?: Severity
+  bypassRules?: boolean
 }
 
-export const createContentCheckServer = async (root = REPO_ROOT): Promise<ViteDevServer> => {
-  const { createServer } = await import('vite')
-  const { default: vue } = await import('@vitejs/plugin-vue')
-  const { attachmentLimits } = await import('@slidecraft/core/vite')
-  const allow = [REPO_ROOT, path.resolve(root), os.tmpdir(), findCoreRoot()].filter(Boolean) as string[]
+const PEER_PACKAGE_NAMES = new Set(['vite', '@vitejs/plugin-vue', '@slidecraft/core', 'vue'])
+
+const toPeerMissingError = (error: unknown, fallbackPackage: string): QaPeerMissingError | null => {
+  const code = (error as { code?: string } | null)?.code
+  const message = error instanceof Error ? error.message : String(error)
+  const pkgMatch = message.match(/Cannot find package ['"]([^'"]+)['"]/)
+  if (code === 'ERR_MODULE_NOT_FOUND' || pkgMatch) {
+    const missingName = pkgMatch?.[1] ?? fallbackPackage
+    return new QaPeerMissingError(missingName)
+  }
+  return null
+}
+
+const importPeer = async <T>(load: () => Promise<T>, packageName: string): Promise<T> => {
+  try {
+    return await load()
+  } catch (error) {
+    const peerError = toPeerMissingError(error, packageName)
+    if (peerError) throw peerError
+    throw error
+  }
+}
+
+export const createContentCheckServer = async (
+  root = REPO_ROOT,
+  options: { extraAllow?: string[] } = {},
+): Promise<ViteDevServer> => {
+  const { createServer } = await importPeer(() => import('vite'), 'vite')
+  const { default: vue } = await importPeer(() => import('@vitejs/plugin-vue'), '@vitejs/plugin-vue')
+  const { attachmentLimits } = await importPeer(() => import('@slidecraft/core/vite'), '@slidecraft/core')
+  const allowSet = new Set<string>()
+  const addAllow = (dir: string | undefined) => {
+    if (!dir) return
+    const resolved = path.resolve(dir)
+    allowSet.add(resolved)
+    try {
+      allowSet.add(realpathSync(resolved))
+    } catch {
+      // non-existent allow entry is ignored by realpath resolution
+    }
+  }
+  addAllow(REPO_ROOT)
+  addAllow(root)
+  for (const extra of options.extraAllow ?? []) addAllow(extra)
+  addAllow(os.tmpdir())
+  addAllow(findCoreRoot())
+  const allow = [...allowSet]
   const signalSnapshot = snapshotProcessSignalHooks()
-  const server = await createServer({
-    root: path.resolve(root),
-    configFile: false,
-    logLevel: 'error',
-    appType: 'custom',
-    plugins: [attachmentLimits(), vue()],
-    optimizeDeps: { noDiscovery: true, include: [] },
-    resolve: { dedupe: ['vue'] },
-    server: {
-      fs: { allow },
-      host: '127.0.0.1',
-      port: 0,
-      hmr: false,
-    },
-  })
-  detachViteSignalHooks(signalSnapshot)
-  return server
+  try {
+    const server = await createServer({
+      root: path.resolve(root),
+      configFile: false,
+      logLevel: 'error',
+      appType: 'custom',
+      plugins: [attachmentLimits(), vue()],
+      optimizeDeps: { noDiscovery: true, include: [] },
+      resolve: { dedupe: ['vue'] },
+      server: {
+        fs: { allow },
+        host: '127.0.0.1',
+        port: 0,
+        hmr: false,
+      },
+    })
+    detachViteSignalHooks(signalSnapshot)
+    return server
+  } catch (error) {
+    detachViteSignalHooks(signalSnapshot)
+    throw error
+  }
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
@@ -93,42 +144,83 @@ const pushIssue = (errors: ContentIssue[], fields: Omit<ContentIssue, 'locale' |
   })
 }
 
-const checkStaticDensity = (component: unknown, context: { file: string; slideId: string; defaultLocale: string }, errors: ContentIssue[]) => {
+const maskNonTemplateBlocks = (source: string): string => source.replace(
+  /<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script\s*>|<style\b[^>]*>[\s\S]*?<\/style\s*>/gi,
+  (block) => block.replace(/[^\n]/g, ' '),
+)
+
+export function findStaticSlideDensities(source: string): Array<{ density: string | null; isBound: boolean }> {
+  const masked = maskNonTemplateBlocks(source)
+  const results: Array<{ density: string | null; isBound: boolean }> = []
+  for (let i = 0; i < masked.length; i += 1) {
+    if (masked[i] !== '<' || !masked.startsWith('<Slide', i)) continue
+    const after = masked[i + 6]
+    if (after !== undefined && !/[\s/>]/.test(after)) continue
+    let quote = ''
+    let end = -1
+    for (let j = i + 6; j < masked.length; j += 1) {
+      const ch = masked[j]
+      if (quote) {
+        if (ch === quote) quote = ''
+      } else if (ch === '"' || ch === "'") {
+        quote = ch
+      } else if (ch === '>') {
+        end = j
+        break
+      }
+    }
+    if (end < 0) break
+    const tag = masked.slice(i, end + 1)
+    const boundMatch = tag.match(/(?:^|\s):density\s*=\s*(["'])([\s\S]*?)\1/)
+    let boundLiteral: string | null = null
+    if (boundMatch) {
+      const inner = boundMatch[2].trim()
+      const lit = inner.match(/^'([^']*)'$/) ?? inner.match(/^"([^"]*)"$/)
+      if (lit) boundLiteral = lit[1]
+    }
+    if (boundLiteral !== null) {
+      results.push({ density: boundLiteral, isBound: true })
+    } else {
+      const staticMatch = tag.match(/(?:^|\s)density\s*=\s*(["'])([\s\S]*?)\1/)
+      results.push({ density: staticMatch ? staticMatch[2] : null, isBound: Boolean(boundMatch) })
+    }
+    i = end
+  }
+  return results
+}
+
+const checkStaticDensity = (
+  component: unknown,
+  context: { file: string; cwd?: string; slideId: string; defaultLocale: string },
+  errors: ContentIssue[],
+) => {
   const filePath = component && typeof component === 'object' ? (component as { __file?: unknown }).__file : undefined
-  if (typeof filePath !== 'string' || !filePath.endsWith('.vue')) return
+  if (typeof filePath !== 'string') return
+  const cleanFile = filePath.split('?')[0]
+  if (!cleanFile.endsWith('.vue')) return
+  const resolvedFile = path.resolve(context.cwd || process.cwd(), cleanFile)
   let source: string
   try {
-    source = readFileSync(filePath, 'utf8')
+    source = readFileSync(resolvedFile, 'utf8')
   } catch {
     return
   }
-  const tagPattern = /<Slide\b[^>]*>/g
-  const literalPattern = /(?<![:\w-])density\s*=\s*["']([^"']+)["']/g
-  const boundLiteralPattern = /:density\s*=\s*["']\s*['"]([^'"]+)['"]\s*["']/g
-  let tagMatch: RegExpExecArray | null
-  while ((tagMatch = tagPattern.exec(source)) !== null) {
-    const tag = tagMatch[0]
-    for (const pattern of [literalPattern, boundLiteralPattern]) {
-      pattern.lastIndex = 0
-      let valueMatch: RegExpExecArray | null
-      while ((valueMatch = pattern.exec(tag)) !== null) {
-        if (!SLIDE_DENSITIES.includes(valueMatch[1])) {
-          pushIssue(errors, {
-            rule: 'invalid-density',
-            file: context.file,
-            slideId: context.slideId,
-            locale: context.defaultLocale,
-            path: 'density',
-            message: `Slide density 取值 "${valueMatch[1]}" 不合法，可选值为 ${SLIDE_DENSITIES.join(' / ')}。`,
-            suggestion: `修改 ${filePath} 中 <Slide> 的 density，使用 ${SLIDE_DENSITIES.join('、')} 之一。`,
-          })
-        }
-      }
+  for (const item of findStaticSlideDensities(source)) {
+    if (item.density !== null && !SLIDE_DENSITIES.includes(item.density)) {
+      pushIssue(errors, {
+        rule: 'invalid-density',
+        file: resolvedFile,
+        slideId: context.slideId,
+        locale: context.defaultLocale,
+        path: 'density',
+        message: `Slide density 取值 "${item.density}" 不合法，可选值为 ${SLIDE_DENSITIES.join(' / ')}。`,
+        suggestion: `修改 ${resolvedFile} 中 <Slide> 的 density，使用 ${SLIDE_DENSITIES.join('、')} 之一。`,
+      })
     }
   }
 }
 
-export function validateDeckDefinition(deck: unknown, options: { file?: string } = {}): ContentIssue[] {
+export function validateDeckDefinition(deck: unknown, options: { file?: string; cwd?: string } = {}): ContentIssue[] {
   const file = options.file ?? '<deck>'
   const errors: ContentIssue[] = []
 
@@ -162,7 +254,7 @@ export function validateDeckDefinition(deck: unknown, options: { file?: string }
       rule: 'invalid-theme',
       file,
       locale: errorLocale,
-      path: 'theme',
+      path: 'deck.theme',
       message: `theme "${String(deck.theme)}" 不合法，可选值为 ${DECK_THEMES.join(' / ')}。`,
       suggestion: '删除 theme 使用默认主题，或设置为 default / engineering-blueprint。',
     })
@@ -173,7 +265,7 @@ export function validateDeckDefinition(deck: unknown, options: { file?: string }
       rule: 'invalid-default-locale',
       file,
       locale: String(defaultLocale),
-      path: 'defaultLocale',
+      path: 'deck.defaultLocale',
       message: `defaultLocale "${String(deck.defaultLocale)}" 不在框架支持的语言 ${SUPPORTED_LOCALES.join(', ')} 中。`,
       suggestion: `将 defaultLocale 设置为 ${SUPPORTED_LOCALES.join('、')} 之一，或省略（默认 zh-CN）。`,
     })
@@ -185,7 +277,7 @@ export function validateDeckDefinition(deck: unknown, options: { file?: string }
         rule: 'invalid-locales',
         file,
         locale: errorLocale,
-        path: 'locales',
+        path: 'deck.locales',
         message: 'locales 如果提供，必须是非空的语言数组。',
         suggestion: `传入非空数组（元素来自 ${SUPPORTED_LOCALES.join('、')}），或省略 locales。`,
       })
@@ -197,7 +289,7 @@ export function validateDeckDefinition(deck: unknown, options: { file?: string }
             rule: 'invalid-locales',
             file,
             locale: String(item),
-            path: `locales[${index}]`,
+            path: `deck.locales[${index}]`,
             message: `locales[${index}] 的值 "${String(item)}" 不是框架支持的语言。`,
             suggestion: `使用 ${SUPPORTED_LOCALES.join('、')} 中的语言代码。`,
           })
@@ -206,7 +298,7 @@ export function validateDeckDefinition(deck: unknown, options: { file?: string }
             rule: 'duplicate-locale',
             file,
             locale: item as string,
-            path: `locales[${index}]`,
+            path: `deck.locales[${index}]`,
             message: `locales 中语言 "${item}" 重复。`,
             suggestion: `删除重复的 "${item}" 项，每种启用语言只列一次。`,
           })
@@ -218,7 +310,7 @@ export function validateDeckDefinition(deck: unknown, options: { file?: string }
           rule: 'locales-missing-default',
           file,
           locale: defaultLocale,
-          path: 'locales',
+          path: 'deck.locales',
           message: `locales 未包含 defaultLocale "${defaultLocale}"。`,
           suggestion: `在 locales 数组中加入 "${defaultLocale}"，或将 defaultLocale 改为 locales 中的语言。`,
         })
@@ -266,7 +358,7 @@ export function validateDeckDefinition(deck: unknown, options: { file?: string }
             rule: 'messages-field-type',
             file,
             locale: lang,
-            path: `messages.${field}`,
+            path: `messages.${lang}.${field}`,
             message: `messages.${lang}.${field} 如果提供，必须是字符串。`,
             suggestion: `把 ${field} 改为字符串（或删除该可选字段让其回退）。`,
           })
@@ -351,7 +443,7 @@ export function validateDeckDefinition(deck: unknown, options: { file?: string }
         suggestion: '在页面 index.ts 中 import SlideComponent from \'./Slide.vue\' 并传给 component。',
       })
     } else {
-      checkStaticDensity(slide.component, { file, slideId, defaultLocale: errorLocale }, errors)
+      checkStaticDensity(slide.component, { file, cwd: options.cwd, slideId, defaultLocale: errorLocale }, errors)
     }
 
     if (!isPlainObject(slide.content)) {
@@ -428,20 +520,20 @@ export function validateDeckDefinition(deck: unknown, options: { file?: string }
             file,
             locale: lang,
             slideId,
-            path: `content.${field}`,
-            message: `content.${field} 如果提供，必须是字符串（页面 ${slideId} 当前类型为 ${typeof value[field]}）。`,
-            suggestion: `把 content.${field} 改为字符串；未翻译的可选字段可直接省略以回退到 ${defaultLocale}。`,
+            path: `content.${lang}.${field}`,
+            message: `content.${lang}.${field} 如果提供，必须是字符串（页面 ${slideId} 当前类型为 ${typeof value[field]}）。`,
+            suggestion: `把 content.${lang}.${field} 改为字符串；未翻译的可选字段可直接省略以回退到 ${defaultLocale}。`,
           })
         }
       }
-      const badPath = findInvalidMessageValue(value, 'content')
+      const badPath = findInvalidMessageValue(value, `content.${lang}`)
       if (badPath) {
         pushIssue(errors, {
           rule: 'message-value-invalid',
           file,
           locale: lang,
           slideId,
-          path: badPath === 'content' ? 'content' : badPath,
+          path: badPath,
           message: `页面 ${slideId} 的 ${badPath} 不符合 MessageValue 规则（仅支持字符串、有限数字、布尔、数组和普通对象）。`,
           suggestion: '把该字段改为纯数据；数组元素和嵌套属性也都不能包含函数、null、undefined 或组件实例。',
         })
@@ -453,7 +545,9 @@ export function validateDeckDefinition(deck: unknown, options: { file?: string }
 }
 
 export const resolveDeckExport = (mod: Record<string, unknown>): Record<string, unknown> | undefined => {
-  if (isPlainObject(mod.default)) return mod.default
+  if (mod.default !== undefined) {
+    return isPlainObject(mod.default) && Array.isArray(mod.default.slides) ? mod.default : undefined
+  }
   for (const value of Object.values(mod)) {
     if (isPlainObject(value) && Array.isArray(value.slides)) return value
   }
@@ -476,9 +570,26 @@ export interface ContentCheckResult {
   warnings: ContentIssue[]
 }
 
+const findAttachmentLimitError = (error: unknown, root: string, entry: string): { message: string; file: string } | null => {
+  const err = error as { plugin?: string; message?: string; cause?: unknown } | null
+  const rawMessage = err?.message ? String(err.message) : String(error)
+  const causeMessage = err?.cause instanceof Error ? err.cause.message : ''
+  const combined = `${rawMessage}\n${causeMessage}`
+  const matched = err?.plugin === 'slidecraft:attachment-limits'
+    || /单个附件超过\s+[\d.]+\s*(?:B|KiB|MiB|GiB)\s*上限/.test(combined)
+    || /课件附件总量超过\s+[\d.]+\s*(?:B|KiB|MiB|GiB)\s*上限/.test(combined)
+    || /在 attachmentLimits\(\) 中显式调整 max(?:File|Total)Size/.test(combined)
+  if (!matched) return null
+  const fileMatch = combined.match(/文件：([^\r\n]+)/)
+  const rawFile = fileMatch?.[1]?.trim()
+  const file = rawFile ? path.resolve(root, rawFile) : entry
+  return { message: rawMessage.trim(), file }
+}
+
 export async function checkDeckContent(options: ContentCheckOptions): Promise<ContentCheckResult> {
-  const entry = path.resolve(options.cwd ?? process.cwd(), options.entry)
-  const root = options.root ? path.resolve(options.root) : REPO_ROOT
+  const cwd = path.resolve(options.cwd ?? process.cwd())
+  const entry = path.resolve(cwd, options.entry)
+  const root = options.root ? path.resolve(cwd, options.root) : cwd
   const errors: ContentIssue[] = []
   let server: ViteDevServer | undefined
   let deck: Record<string, unknown> | undefined
@@ -493,7 +604,7 @@ export async function checkDeckContent(options: ContentCheckOptions): Promise<Co
   }
 
   try {
-    server = await createContentCheckServer(root)
+    server = await createContentCheckServer(root, { extraAllow: [path.dirname(entry)] })
     options.onServer?.(server)
     if (options.signal) {
       if (options.signal.aborted) onAbort()
@@ -516,17 +627,49 @@ export async function checkDeckContent(options: ContentCheckOptions): Promise<Co
         suggestion: '在入口文件添加 export default defineDeck({ ... })。',
       })
     } else {
-      errors.push(...validateDeckDefinition(deck, { file: entry }))
+      errors.push(...validateDeckDefinition(deck, { file: entry, cwd }))
     }
   } catch (error) {
-    pushIssue(errors, {
-      rule: 'module-load-failed',
-      file: entry,
-      locale: '-',
-      path: 'module',
-      message: `加载或解析课件模块失败：${error instanceof Error ? error.message : String(error)}`,
-      suggestion: '检查入口文件及页面 SFC、图片、SVG、?attachment 导入路径是否正确，修复语法或导入错误后重试。',
-    })
+    const peerError = error instanceof QaPeerMissingError
+      ? error
+      : (() => {
+        const message = error instanceof Error ? error.message : String(error)
+        const pkgMatch = message.match(/Cannot find package ['"]([^'"]+)['"]/)
+        if (pkgMatch && PEER_PACKAGE_NAMES.has(pkgMatch[1])) return new QaPeerMissingError(pkgMatch[1])
+        return null
+      })()
+    const attachmentError = peerError ? null : findAttachmentLimitError(error, root, entry)
+    if (peerError) {
+      pushIssue(errors, {
+        rule: 'qa-peer-missing',
+        file: entry,
+        locale: '-',
+        path: 'peerDependencies',
+        message: peerError.message,
+        suggestion: `在课件项目中安装该 devDependency：npm install -D ${peerError.packageName}`,
+        severity: 'error',
+        bypassRules: true,
+      })
+    } else if (attachmentError) {
+      pushIssue(errors, {
+        rule: 'attachment-limit-exceeded',
+        file: attachmentError.file,
+        locale: '-',
+        path: 'attachment',
+        message: attachmentError.message,
+        suggestion: '压缩/精简该附件文件，或在 vite 配置 attachmentLimits 中调整 maxFileSize/maxTotalSize（注意：当前 QA content 检查使用插件默认附件上限）。',
+        severity: 'error',
+      })
+    } else {
+      pushIssue(errors, {
+        rule: 'module-load-failed',
+        file: entry,
+        locale: '-',
+        path: 'module',
+        message: `加载或解析课件模块失败：${error instanceof Error ? error.message : String(error)}`,
+        suggestion: '检查入口文件及页面 SFC、图片、SVG、?attachment 导入路径是否正确，修复语法或导入错误后重试。',
+      })
+    }
   } finally {
     options.signal?.removeEventListener('abort', onAbort)
     await closeServer().catch(() => undefined)
@@ -535,7 +678,7 @@ export async function checkDeckContent(options: ContentCheckOptions): Promise<Co
   return {
     ok: errors.length === 0,
     entry,
-    deck: errors.length === 0 ? (deck as Record<string, any>) : (deck as Record<string, any> | undefined),
+    deck: deck as Record<string, any> | undefined,
     errors,
     warnings: [],
   }

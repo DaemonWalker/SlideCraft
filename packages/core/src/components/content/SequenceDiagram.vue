@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, useId } from 'vue'
+import { useI18n } from '../../i18n'
+import type { SemanticTone } from '../types'
 
 export interface SequenceParticipant {
   id: string
   title: string
   subtitle?: string
-  tone?: 'default' | 'accent' | 'success' | 'warning'
+  tone?: SemanticTone
 }
 
 export interface SequenceMessage {
@@ -19,15 +21,19 @@ const props = withDefaults(defineProps<{
   participants: SequenceParticipant[]
   messages: SequenceMessage[]
   caption?: string
+  ariaLabel?: string
   width?: number
   messageGap?: number
   showNumbers?: boolean
 }>(), {
   caption: '',
+  ariaLabel: '',
   width: 1200,
   messageGap: 76,
   showNumbers: true,
 })
+
+const { t } = useI18n()
 
 const markerId = useId()
 const height = computed(() => 164 + props.messages.length * props.messageGap)
@@ -71,7 +77,7 @@ const messages = computed(() => props.messages.flatMap((message, index) => {
     <svg
       :viewBox="`0 0 ${width} ${height}`"
       role="img"
-      :aria-label="caption"
+      :aria-label="ariaLabel || caption || t('app.sequenceDiagram.ariaLabel')"
       preserveAspectRatio="xMidYMid meet"
     >
       <defs>

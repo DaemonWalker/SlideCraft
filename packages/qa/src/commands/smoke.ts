@@ -5,7 +5,6 @@ import { validateQaConfig } from '../config.ts'
 import {
   buildPageUrl,
   canvasLocator,
-  languageListbox,
   languageTrigger,
   navigateToPage,
   readCurrentSlideId,
@@ -502,7 +501,6 @@ export async function runSmokeCommand(options: SmokeOptions = {}): Promise<Comma
           smokeChecks: checks,
         },
       })
-      void languageListbox
       } finally {
         await context.close().catch(() => undefined)
       }

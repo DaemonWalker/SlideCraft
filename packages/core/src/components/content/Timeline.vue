@@ -5,12 +5,12 @@ export interface TimelineItem {
   meta?: string
 }
 
-withDefaults(defineProps<{ items: TimelineItem[] }>(), { items: () => [] })
+withDefaults(defineProps<{ items?: TimelineItem[] }>(), { items: () => [] })
 </script>
 
 <template>
   <ol class="timeline">
-    <li v-for="item in items" :key="item.title">
+    <li v-for="(item, index) in items" :key="`${item.title}-${index}`">
       <span v-if="item.meta" class="timeline__meta">{{ item.meta }}</span>
       <strong>{{ item.title }}</strong>
       <p>{{ item.description }}</p>

@@ -1,10 +1,8 @@
 <script setup lang="ts">
 import { ArrowRight } from '@lucide/vue'
+import type { StepItem } from '../types'
 
-export interface ProcessStep {
-  title: string
-  description?: string
-}
+export interface ProcessStep extends StepItem {}
 
 withDefaults(defineProps<{
   items?: ProcessStep[]

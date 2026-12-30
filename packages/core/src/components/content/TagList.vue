@@ -1,9 +1,19 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ items: string[] }>(), { items: () => [] })
+import { useI18n } from '../../i18n'
+
+withDefaults(defineProps<{
+  items?: string[]
+  ariaLabel?: string
+}>(), {
+  items: () => [],
+  ariaLabel: '',
+})
+
+const { t } = useI18n()
 </script>
 
 <template>
-  <ul class="tag-list" aria-label="标签">
+  <ul class="tag-list" :aria-label="ariaLabel || t('app.tagList.ariaLabel')">
     <li v-for="item in items" :key="item">{{ item }}</li>
   </ul>
 </template>

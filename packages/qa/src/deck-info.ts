@@ -183,10 +183,6 @@ export function languageTrigger(page: Page): Locator {
   return page.locator('.language-picker__trigger').first()
 }
 
-export function languageListbox(page: Page): Locator {
-  return page.locator('ul[role="listbox"][aria-label]').first()
-}
-
 export async function setLocaleViaUi(page: Page, locale: string): Promise<void> {
   const trigger = languageTrigger(page)
   await trigger.waitFor({ state: 'visible', timeout: 10_000 })

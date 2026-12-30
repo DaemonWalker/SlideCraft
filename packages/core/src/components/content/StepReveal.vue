@@ -3,11 +3,9 @@ import { ChevronLeft, ChevronRight } from '@lucide/vue'
 import { computed, onActivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useReducedMotion } from '../../core/useReducedMotion'
 import { useI18n } from '../../i18n'
+import type { StepItem } from '../types'
 
-export interface StepRevealStep {
-  title: string
-  description?: string
-}
+export interface StepRevealStep extends StepItem {}
 
 export interface StepRevealChange {
   step: number
@@ -111,16 +109,12 @@ watch(() => props.steps.length, () => {
 })
 
 onMounted(() => {
-  if (props.restartOnEnter) currentStep.value = clampStep(props.activeStep)
+  if (props.restartOnEnter) currentStep.value = initialStep
   document.addEventListener('keydown', onKeydown, true)
 })
 
 onActivated(() => {
-  if (props.restartOnEnter) {
-    setStep(initialStep, currentStep.value > initialStep ? 'backward' : 'forward')
-  } else {
-    currentStep.value = clampStep(props.activeStep)
-  }
+  if (props.restartOnEnter) reset()
 })
 
 onUnmounted(() => {

@@ -126,9 +126,3 @@ export interface CommandResult {
   reportPath: string
 }
 
-export interface RunContextOptions {
-  cwd?: string
-  outDir?: string
-  config?: QaConfig
-  signal?: AbortSignal
-}

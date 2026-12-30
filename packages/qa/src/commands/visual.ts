@@ -16,7 +16,7 @@ import {
 } from '../deck-info.ts'
 import { settlePage } from '../settle.ts'
 import { attachSignalCollectors } from '../page-signals.ts'
-import { measureDomOverflowInBrowser } from '../metrics.ts'
+import { measureDataOverflowInBrowser, measureDomOverflowInBrowser } from '../metrics.ts'
 import {
   collectTypographyFindingsInBrowser,
   isTypographyEnabled,
@@ -48,7 +48,7 @@ import {
 } from '../navigation-recovery.ts'
 import type { CommandResult, QaConfig, Severity } from '../types.ts'
 
-export function collectHiddenReducedMotionText(options: { excludeSelectors: string[] }) {
+function collectHiddenReducedMotionText(options: { excludeSelectors: string[] }) {
   const canvas = document.querySelector('[data-slidecraft-canvas]')
   if (!canvas) return []
   const results: Array<{ selector: string; text: string }> = []
@@ -325,16 +325,24 @@ export async function runVisualCommand(options: VisualOptions = {}): Promise<Com
 
             const issuesBefore = session.reporter.issues.length
             if (overflowCount > 0) {
+              const measured = await page.evaluate(measureDataOverflowInBrowser, { maxOffenders: 10 })
+              const topSelectors = measured.items
+                .flatMap((item) => item.offenders.slice(0, 3).map((off) => off.selector))
+                .filter((sel, idx, arr) => sel && arr.indexOf(sel) === idx)
+                .slice(0, 5)
+              const baseMessage = `页面内容超出画布（${overflowCount} 个容器触发 data-overflow）`
+              const detailSuffix = topSelectors.length ? `；主要越界元素：${topSelectors.join(', ')}` : '；未定位到具体越界元素'
               session.reporter.addIssue({
                 rule: 'slide-overflow',
                 phase: 'visual',
-                message: `检测到 data-overflow：${overflowCount} 个元素超出逻辑画布。`,
+                message: `${baseMessage}${detailSuffix}`.slice(0, 280),
                 pageId: slideId,
                 slideId,
                 pageIndex: n,
                 locale,
                 screenshot: screenshotRel,
                 selector: '[data-slidecraft-canvas] [data-overflow]',
+                details: { count: overflowCount, items: measured.items },
               })
             }
             const drained = signals.drain()

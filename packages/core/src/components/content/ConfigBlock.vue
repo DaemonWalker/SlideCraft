@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from '../../i18n'
 
 export interface ConfigEntry {
   key: string
@@ -14,13 +15,16 @@ const props = withDefaults(defineProps<{
   caption?: string
   maskSecrets?: boolean
   mask?: string
+  secretLabel?: string
 }>(), {
   format: 'yaml',
   caption: '',
   maskSecrets: true,
   mask: '••••••',
+  secretLabel: '',
 })
 
+const { t } = useI18n()
 const separator = computed(() => props.format === 'yaml' ? ':' : '=')
 </script>
 
@@ -35,7 +39,7 @@ const separator = computed(() => props.format === 'yaml' ? ':' : '=')
           <span class="config-block__key">{{ entry.key }}</span>
           <span class="config-block__separator" aria-hidden="true">{{ separator }}</span>
           <code class="config-block__value" :class="{ 'config-block__value--masked': entry.sensitive && maskSecrets }">{{ entry.sensitive && maskSecrets ? mask : entry.value }}</code>
-          <span v-if="entry.sensitive" class="config-block__secret">secret</span>
+          <span v-if="entry.sensitive" class="config-block__secret">{{ secretLabel || t('app.configBlock.secretLabel') }}</span>
         </div>
         <p v-if="entry.description">{{ entry.description }}</p>
       </li>

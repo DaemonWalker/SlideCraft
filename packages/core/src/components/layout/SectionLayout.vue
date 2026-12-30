@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   number: string | number
   title: string
   description?: string
-}>()
+}>(), {
+  description: '',
+})
 
 const formattedNumber = computed(() => typeof props.number === 'number'
   ? String(props.number).padStart(2, '0')

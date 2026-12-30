@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
-import { findForbiddenModules } from '../scripts/module-graph-guard.ts'
+import { findForbiddenModules } from '@slidecraft/qa/module-graph'
 
 const testsDir = path.dirname(fileURLToPath(import.meta.url))
 const appRoot = path.resolve(testsDir, '..')

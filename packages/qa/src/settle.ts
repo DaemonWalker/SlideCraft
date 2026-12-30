@@ -14,7 +14,7 @@ export interface SettleResult {
   skippedInfinite: number
 }
 
-export function settleInBrowser(opts: { timeoutMs: number; scopeSelector: string }) {
+function settleInBrowser(opts: { timeoutMs: number; scopeSelector: string }) {
   const start = performance.now()
   const budgetMs = opts.timeoutMs ?? 3000
   const deadline = start + budgetMs

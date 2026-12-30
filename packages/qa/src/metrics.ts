@@ -48,6 +48,122 @@ export function toLogicalRect(rect: ClientRectLike, canvasRect: ClientRectLike, 
   }
 }
 
+export function measureDataOverflowInBrowser(arg: { maxOffenders?: number } = { maxOffenders: 10 }): {
+  count: number
+  items: Array<{
+    hostSelector: string
+    scrollWidth: number
+    clientWidth: number
+    scrollHeight: number
+    clientHeight: number
+    offenders: Array<{
+      selector: string
+      tag: string
+      text: string
+      overflowPx: { left: number; right: number; top: number; bottom: number }
+    }>
+  }>
+} {
+  const round = (n: number) => Math.round(n * 100) / 100
+  const buildSelector = (target: Element, boundary: Element | null): string => {
+    const parts: string[] = []
+    let node: Element | null = target
+    while (node && node !== boundary && parts.length < 5) {
+      const tag = node.tagName.toLowerCase()
+      const cls = typeof (node as HTMLElement).className === 'string'
+        ? (node as HTMLElement).className.trim().split(/\s+/).filter(Boolean).slice(0, 2).join('.')
+        : ''
+      let part = tag + (cls ? '.' + cls : '')
+      const parent = node.parentElement
+      if (parent && parent.children) {
+        const sameTag = Array.from(parent.children).filter((child) => child.tagName === node!.tagName)
+        if (sameTag.length > 1) part += `:nth-of-type(${sameTag.indexOf(node) + 1})`
+      }
+      parts.unshift(part)
+      node = node.parentElement
+    }
+    return parts.join(' > ')
+  }
+
+  const maxOffenders = Number.isFinite(arg?.maxOffenders) && (arg?.maxOffenders ?? 0) > 0
+    ? Math.floor(Number(arg?.maxOffenders))
+    : 10
+  const hosts = Array.from(document.querySelectorAll('[data-slidecraft-canvas] [data-overflow]'))
+  const items: Array<{
+    hostSelector: string
+    scrollWidth: number
+    clientWidth: number
+    scrollHeight: number
+    clientHeight: number
+    offenders: Array<{
+      selector: string
+      tag: string
+      text: string
+      overflowPx: { left: number; right: number; top: number; bottom: number }
+    }>
+  }> = []
+
+  for (const host of hosts) {
+    const hostRect = host.getBoundingClientRect()
+    const canvas = typeof host.closest === 'function' ? host.closest('[data-slidecraft-canvas]') : null
+    const canvasWidth = canvas ? canvas.getBoundingClientRect().width : 0
+    const canvasOffsetWidth = canvas ? (canvas as HTMLElement).offsetWidth : 0
+    const rawScale = canvasWidth > 0 && canvasOffsetWidth > 0 ? canvasWidth / canvasOffsetWidth : canvasWidth > 0 ? canvasWidth / 1920 : 1
+    const scale = Number.isFinite(rawScale) && rawScale > 0 ? rawScale : 1
+    const clientWidthPx = host.clientWidth > 0 ? host.clientWidth * scale : hostRect.width
+    const clientHeightPx = host.clientHeight > 0 ? host.clientHeight * scale : hostRect.height
+
+    const candidates: Array<{
+      el: Element
+      overflowPx: { left: number; right: number; top: number; bottom: number }
+      score: number
+    }> = []
+    for (const el of Array.from(host.querySelectorAll('*'))) {
+      if (el === host) continue
+      let style: { display?: string; visibility?: string; opacity?: string } | null = null
+      try {
+        style = window.getComputedStyle(el)
+      } catch {
+        style = null
+      }
+      if (style && (style.display === 'none' || style.visibility === 'hidden' || Number(style.opacity) === 0)) continue
+      const r = el.getBoundingClientRect()
+      if (r.width <= 0 || r.height <= 0) continue
+      const overflowLeftPx = Math.max(0, hostRect.left - r.left)
+      const overflowTopPx = Math.max(0, hostRect.top - r.top)
+      const overflowRightPx = Math.max(0, r.right - hostRect.right, r.right - hostRect.left - clientWidthPx)
+      const overflowBottomPx = Math.max(0, r.bottom - hostRect.bottom, r.bottom - hostRect.top - clientHeightPx)
+      if (Math.max(overflowLeftPx, overflowRightPx, overflowTopPx, overflowBottomPx) <= 2 * scale) continue
+      candidates.push({
+        el,
+        overflowPx: {
+          left: round(overflowLeftPx / scale),
+          right: round(overflowRightPx / scale),
+          top: round(overflowTopPx / scale),
+          bottom: round(overflowBottomPx / scale),
+        },
+        score: (overflowLeftPx + overflowRightPx + overflowTopPx + overflowBottomPx) / scale,
+      })
+    }
+    candidates.sort((a, b) => b.score - a.score)
+    items.push({
+      hostSelector: buildSelector(host, canvas),
+      scrollWidth: host.scrollWidth,
+      clientWidth: host.clientWidth,
+      scrollHeight: host.scrollHeight,
+      clientHeight: host.clientHeight,
+      offenders: candidates.slice(0, maxOffenders).map((item) => ({
+        selector: buildSelector(item.el, host),
+        tag: item.el.tagName.toLowerCase(),
+        text: (item.el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60),
+        overflowPx: item.overflowPx,
+      })),
+    })
+  }
+
+  return { count: hosts.length, items }
+}
+
 export function measureDomOverflowInBrowser(options: { excludeSelectors: string[] }) {
   const canvas = document.querySelector('[data-slidecraft-canvas]') as HTMLElement | null
   if (!canvas) return []

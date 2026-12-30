@@ -34,7 +34,7 @@ import {
   recoverTargetPage,
   reportNavigationFailure,
 } from '../navigation-recovery.ts'
-import type { CommandResult, ProbeConfig, QaConfig } from '../types.ts'
+import type { CommandResult, QaConfig } from '../types.ts'
 
 export interface ProbesOptions {
   cwd?: string
@@ -53,10 +53,6 @@ export interface ProbesOptions {
   baselineFile?: string
   tolerancePx?: number
   settleTimeoutMs?: number
-}
-
-export function resolveEffectiveProbes(config: QaConfig, probesArg?: ProbeConfig[]): ProbeConfig[] {
-  return probesArg ?? config.probes ?? []
 }
 
 export async function runProbesCommand(options: ProbesOptions = {}): Promise<CommandResult> {

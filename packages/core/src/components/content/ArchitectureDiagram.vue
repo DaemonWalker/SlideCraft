@@ -2,6 +2,7 @@
 import { AppWindow, Bot, Cloud, Database, Globe, Server, User } from '@lucide/vue'
 import { computed, useId, watch } from 'vue'
 import type { Component } from 'vue'
+import { useI18n } from '../../i18n'
 
 export type ArchitectureNodeKind = 'service' | 'client' | 'database' | 'cache' | 'queue' | 'external'
 
@@ -31,14 +32,18 @@ const props = withDefaults(defineProps<{
   nodes: ArchitectureNode[]
   edges?: ArchitectureEdge[]
   caption?: string
+  ariaLabel?: string
   width?: number
   height?: number
 }>(), {
   edges: () => [],
   caption: '',
+  ariaLabel: '',
   width: 1200,
   height: 560,
 })
+
+const { t } = useI18n()
 
 const nodeIcons: Record<ArchitectureNodeIcon, Component> = {
   user: User,
@@ -108,7 +113,7 @@ watch(() => props.nodes.map((node) => node.icon), (icons) => {
     <svg
       :viewBox="`0 0 ${width} ${height}`"
       role="img"
-      :aria-label="caption"
+      :aria-label="ariaLabel || caption || t('app.architectureDiagram.ariaLabel')"
       preserveAspectRatio="xMidYMid meet"
     >
       <defs>

@@ -1,7 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { checkDeckContent, formatContentIssue, type ContentIssue } from '../content-check.ts'
-import { loadQaConfig } from '../config.ts'
+import { checkDeckContent, formatContentIssue } from '../content-check.ts'
 import { runSession } from '../lifecycle.ts'
 import type { CommandResult, QaConfig } from '../types.ts'
 
@@ -52,8 +51,10 @@ export async function runContentCommand(options: ContentCommandOptions = {}): Pr
             })
           },
         })
+        let filteredErrorCount = 0
         for (const issue of res.errors) {
-          session.reporter.addIssue({
+          const added = session.reporter.addIssue({
+            severity: issue.severity,
             rule: issue.rule,
             phase: 'content',
             message: `${issue.path}：${issue.message}`,
@@ -64,10 +65,11 @@ export async function runContentCommand(options: ContentCommandOptions = {}): Pr
             pageId: issue.slideId !== '-' ? issue.slideId : undefined,
             locale: issue.locale,
             details: { fieldPath: issue.path, suggestion: issue.suggestion },
-          })
+          }, issue.bypassRules ? { bypassRules: true } : undefined)
+          if (added?.severity === 'error') filteredErrorCount += 1
         }
-        if (res.ok) {
-          const id = res.deck?.id ?? '(unknown)'
+        const id = res.deck?.id ?? '(unknown)'
+        if (filteredErrorCount === 0) {
           console.log(`[slidecraft-qa] content PASS ${entry} (deck=${id}, slides=${res.deck?.slides?.length ?? 0})`)
         } else {
           console.error(`[slidecraft-qa] content FAIL ${entry} (${res.errors.length} 个问题)`)
@@ -79,55 +81,3 @@ export async function runContentCommand(options: ContentCommandOptions = {}): Pr
   return result
 }
 
-export async function runContentCli(argv: string[]): Promise<number> {
-  const entries: string[] = []
-  let outDir: string | undefined
-  let configPath: string | undefined
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i]
-    if (arg === '--help' || arg === '-h') {
-      console.log([
-        'SlideCraft 内容检查（@slidecraft/qa content）',
-        '',
-        '用法：',
-        '  slidecraft-qa content [--entry <path> ...] [--out-dir <dir>]',
-        '',
-        '默认入口：课件项目的 src/deck/index.ts，或仓库 demo 与 blueprint；--entry 可重复。',
-      ].join('\n'))
-      return 0
-    }
-    if (arg === '--entry') {
-      const value = argv[i + 1]
-      if (!value || value.startsWith('--')) {
-        console.error('[slidecraft-qa] 参数错误：--entry 需要路径参数')
-        return 2
-      }
-      entries.push(value)
-      i += 1
-    } else if (arg.startsWith('--entry=')) {
-      entries.push(arg.slice('--entry='.length))
-    } else if (arg === '--out-dir') {
-      outDir = argv[i + 1]
-      i += 1
-    } else if (arg.startsWith('--out-dir=')) {
-      outDir = arg.slice('--out-dir='.length)
-    } else if (arg === '--config') {
-      configPath = argv[i + 1]
-      i += 1
-    } else if (arg.startsWith('--config=')) {
-      configPath = arg.slice('--config='.length)
-    } else {
-      console.error(`[slidecraft-qa] 未知参数：${arg}`)
-      return 2
-    }
-  }
-  let config: QaConfig = {}
-  try {
-    config = (await loadQaConfig({ cwd: process.cwd(), configFile: configPath })).config
-  } catch (error) {
-    console.error(`[slidecraft-qa] 配置加载失败：${error instanceof Error ? error.message : String(error)}`)
-    return 1
-  }
-  const result = await runContentCommand({ entries, outDir, config })
-  return result.exitCode
-}

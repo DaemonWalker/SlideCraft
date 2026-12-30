@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import type { SemanticTone } from '../types'
+
 withDefaults(defineProps<{
   title?: string
-  tone?: 'accent' | 'warning' | 'success'
+  tone?: Exclude<SemanticTone, 'default'>
 }>(), {
   title: '',
   tone: 'accent',

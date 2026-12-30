@@ -8,7 +8,6 @@ export { default as Slide } from './core/Slide.vue'
 export { default as SlideViewport } from './core/SlideViewport.vue'
 export { useReducedMotion } from './core/useReducedMotion'
 
-export { LanguagePicker } from './components'
 export * from './components'
 export { default as DeckSlide } from './runtime/DeckSlide.vue'
 export { useSlideI18n } from './runtime/useSlideI18n'
@@ -36,6 +35,7 @@ export type {
   SlideDensity,
 } from './core/types'
 
+export type { StepItem, SemanticTone } from './components/types'
 export type { ArchitectureEdge, ArchitectureNode, ArchitectureNodeIcon, ArchitectureNodeKind } from './components/content/ArchitectureDiagram.vue'
 export type { CodeHighlightRange } from './components/content/CodeBlock.vue'
 export type { DiffLine, DiffLineType } from './components/content/CodeDiff.vue'

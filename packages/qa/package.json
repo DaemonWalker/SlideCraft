@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "Node-only QA CLI for SlideCraft courseware (content, visual, reduced-motion, typography, probes, smoke, offline, sheets, snapshot and module-graph checks).",
   "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
   "bin": {
     "slidecraft-qa": "./bin/slidecraft-qa.mjs"
   },

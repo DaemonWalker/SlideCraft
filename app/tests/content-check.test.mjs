@@ -1,18 +1,20 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
+import { mkdtempSync, rmSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import {
   checkDeckContent,
   createContentCheckServer,
-} from '../scripts/content-check.mjs'
+} from '@slidecraft/qa/content'
 
 const testsDir = path.dirname(fileURLToPath(import.meta.url))
 const appRoot = path.resolve(testsDir, '..')
 const repoRoot = path.resolve(appRoot, '..')
-const cliPath = path.join(appRoot, 'scripts', 'check-content.mjs')
+const binPath = path.resolve(repoRoot, 'packages', 'qa', 'bin', 'slidecraft-qa.mjs')
 const tempRoot = path.join(appRoot, 'tests', `.tmp-content-${process.pid}-${Date.now()}`)
 
 const toImportPath = (fromDir, target) => {
@@ -31,14 +33,21 @@ const writeFixture = async (name, files) => {
 }
 
 const runCli = (entry) => {
-  const result = spawnSync(process.execPath, [cliPath, '--entry', entry], {
-    cwd: appRoot,
-    encoding: 'utf-8',
-    timeout: 90_000,
-  })
-  return {
-    status: result.status,
-    output: `${result.stdout || ''}\n${result.stderr || ''}`,
+  const outDir = mkdtempSync(path.join(os.tmpdir(), 'slidecraft-qa-content-cli-'))
+  try {
+    const result = spawnSync(process.execPath, [binPath, 'content', '--entry', entry, '--out-dir', outDir], {
+      cwd: appRoot,
+      encoding: 'utf-8',
+      timeout: 90_000,
+    })
+    return {
+      status: result.status,
+      stdout: result.stdout || '',
+      stderr: result.stderr || '',
+      output: `${result.stdout || ''}\n${result.stderr || ''}`,
+    }
+  } finally {
+    rmSync(outDir, { recursive: true, force: true })
   }
 }
 
