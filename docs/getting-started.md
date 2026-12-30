@@ -2,17 +2,18 @@
 
 ## 1. 准备环境
 
-需要 Node.js 18 或更高版本，以及随 Node.js 安装的 npm。项目源码和 `package.json` 均位于 `app/`，以下命令都应在该目录执行。
+需要 Node.js 22.18 或更高版本（推荐 Node.js 24）以及随 Node.js 安装的 npm。仓库使用根目录 npm workspaces 统一管理依赖（`app`、`packages/*`、`decks/*`）。
 
 ## 2. 安装并启动
 
 从项目根目录执行：
 
 ```bash
-cd app
 npm install
 npm run dev
 ```
+
+`npm run dev` 会自动转发到 `app` 工作区的 Vite 开发服务器。也可以 `cd app` 后直接执行 `npm run dev`（无需在 `app/` 单独 `npm install`）。
 
 开发服务器默认使用 7100 端口；如果已被占用，会自动尝试下一个可用端口。启动后打开终端输出的本地地址。
 
@@ -21,7 +22,9 @@ npm run dev
 | 命令 | 用途 |
 | --- | --- |
 | `npm run dev` | 启动开发服务器 |
-| `npm run build` | 执行 TypeScript 类型检查并构建 |
+| `npm run typecheck` | 执行 `app` 类型检查（含 `templates/slides`）；core 自身可运行 `npm run typecheck:core` |
+| `npm run check` | 类型检查 + demo 与 blueprint 内容检查 |
+| `npm run build` | 执行 TypeScript 类型检查并构建普通课件单文件 |
 | `npm run build:offline` | 当前等同于 `npm run build`，生成单文件离线版 |
 | `npm run preview` | 预览构建结果 |
 
@@ -93,11 +96,11 @@ npm run dev
 
 ## 5. 尝试第一次修改
 
-1. 在 `app/src/decks/demo/slides/<id>/` 中选择一个示例页面目录（如 `canvas/`）。
-2. 修改页面结构时编辑该目录的 `Slide.vue`。
-3. 修改可见文案或备注时编辑同目录 `index.ts` 中 `content` 下对应语言的对象（如 `'zh-CN'`、`ja`、`en`），不要再改 `app/src/i18n/index.ts`。
+1. 在 `decks/demo/slides/<id>/` 中选择一个示例页面目录（如 `canvas/`）。
+2. 修改页面结构时编辑该目录的 `Slide.vue`（组件与 `useSlideI18n` 从 `@slidecraft/core` 导入）。
+3. 修改可见文案或备注时编辑同目录 `index.ts` 中 `content` 下对应语言的对象（如 `'zh-CN'`、`ja`、`en`），不要改 `packages/core/src/i18n/index.ts`。
 4. 在浏览器中检查页面并切换语言，确认没有缺漏或溢出；非基础语言省略的字段会自动回退到课件 `defaultLocale`。
-5. 在 `app/` 执行 `npm run check` 和 `npm run build` 验证类型、内容与单文件构建。
+5. 在 `app/` 执行 `npm run check` 和 `npm run build` 验证类型、内容与单文件构建。想新建自己的课件或复制现成页面骨架时，阅读[课件制作](authoring.md)中的 `templates/slides/` 模板与 `examples/external-minimal/` 外部课件说明。
 
 当前页面标题、章节、时长和备注都从各页 `content` 统一读取并注册到 `decks.<deck.id>`，不在 `decks/demo/index.ts` 中重复维护平铺字段。
 

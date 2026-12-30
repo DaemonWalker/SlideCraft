@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Check, ChevronLeft, ChevronRight, Copy, ExternalLink, GitBranch, Layers, Search, X } from '@lucide/vue'
-import LanguagePicker from '../components/LanguagePicker.vue'
-import SlideViewport from '../core/SlideViewport.vue'
-import { useI18n } from '../i18n'
+import { LanguagePicker, SlideViewport, useI18n } from '@slidecraft/core'
 import ComponentExample from './ComponentExample.vue'
 import { componentCatalog, componentCategories, findComponent } from './catalog'
 import type { ComponentCategory } from './catalog'

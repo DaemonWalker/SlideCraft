@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { DEFAULT_CONTENT_ENTRY, checkDeckContent, formatContentIssue } from './content-check.mjs'
+import { DEFAULT_CONTENT_ENTRIES, checkDeckContent, formatContentIssue } from './content-check.mjs'
 
 const parseArgs = (argv) => {
   const entries = []
@@ -42,7 +42,7 @@ const main = async () => {
       'SlideCraft 内容检查（只检查 defaultLocale 必填项与已提供字段的结构类型）',
       '',
       '用法：',
-      '  npm run check:content                         # 默认检查 src/decks/demo/index.ts',
+      '  npm run check:content                         # 默认同时检查 demo 与 blueprint 示例',
       '  node scripts/check-content.mjs --entry <path> [--entry <path2>]',
       '',
       '不检查是否缺少 ja/en、各语言键集合是否一致或翻译质量。',
@@ -50,7 +50,7 @@ const main = async () => {
     return
   }
 
-  const entries = parsed.entries.length > 0 ? parsed.entries : [DEFAULT_CONTENT_ENTRY]
+  const entries = parsed.entries.length > 0 ? parsed.entries : DEFAULT_CONTENT_ENTRIES
   let allOk = true
 
   for (const entry of entries) {

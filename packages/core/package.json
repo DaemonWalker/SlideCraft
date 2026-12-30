@@ -1,0 +1,31 @@
+{
+  "name": "@slidecraft/core",
+  "version": "0.1.0",
+  "description": "SlideCraft runtime, components, themes and i18n engine (source-distributed Vue/TS package).",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./styles/global.css": "./src/styles/global.css",
+    "./styles/engineering-blueprint.css": "./src/styles/themes/engineering-blueprint.css",
+    "./vite": "./src/vite.ts"
+  },
+  "files": [
+    "src",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@lucide/vue": "^1.70.0"
+  },
+  "peerDependencies": {
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "~5.7.2",
+    "vite": "^6.0.5",
+    "vue-tsc": "^3.3.14"
+  }
+}

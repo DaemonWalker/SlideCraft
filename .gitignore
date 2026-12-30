@@ -38,6 +38,9 @@ ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
 
+# QA reports and verification caches
+.slidecraft-qa/
+
 # Caches and temporary files
 .cache/
 *.tsbuildinfo

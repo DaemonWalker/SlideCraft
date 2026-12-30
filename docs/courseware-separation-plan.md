@@ -1,6 +1,6 @@
 # 框架与课件分离改造方案
 
-> 状态：已被整合替代（仅作历史背景保留）。请优先按 [SlideCraft AI Coding 开发友好改造方案](ai-coding-friendly-plan.md) 实施；其中不引入 JSON 页面描述、不采用按语言分散的三份大字典、不强制课件三语言齐全、QA 不进入生产 HTML。新方案的阶段 1 和阶段 2 已完成：`App.vue` 只接收 `deck` prop，`messageRoot` 已删除，demo 与 blueprint 已迁移到按页面聚合的 `defineSlide` `content` 与 `useSlideI18n()`，并提供 `check:content` 脚本。下文旧接口示意仅作历史记录，勿直接照搬。
+> 状态：已被整合替代（仅作历史背景保留）。请优先按 [SlideCraft AI Coding 开发友好改造方案](ai-coding-friendly-plan.md) 实施；其中不引入 JSON 页面描述、不采用按语言分散的三份大字典、不强制课件三语言齐全、QA 不进入生产 HTML。新方案的阶段 1、2、3 已完成（运行时与公共组件已抽取到 `packages/core` 的 `@slidecraft/core` 源码导出包，示例课件外移至 `decks/demo` 与 `decks/blueprint`，公共模板位于 `templates/slides`）：`App.vue` 只接收 `deck` prop，`messageRoot` 已删除，demo 与 blueprint 已迁移到按页面聚合的 `defineSlide` `content` 与 `useSlideI18n()`，并提供 `check:content` 脚本。下文旧接口示意仅作历史记录，勿直接照搬。
 
 ## 1. 背景与问题
 

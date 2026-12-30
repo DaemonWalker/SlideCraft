@@ -3,16 +3,21 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { attachmentLimits } from '../attachment-limits.ts'
+import { attachmentLimits } from '@slidecraft/core/vite'
 
 export const SUPPORTED_LOCALES = ['zh-CN', 'ja', 'en']
 export const DECK_THEMES = ['default', 'engineering-blueprint']
 export const SLIDE_DENSITIES = ['auto', 'low', 'regular', 'full']
 
 const APP_ROOT = fileURLToPath(new URL('..', import.meta.url))
-export const DEFAULT_CONTENT_ENTRY = path.join(APP_ROOT, 'src/decks/demo/index.ts')
+export const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url))
+export const DEFAULT_CONTENT_ENTRY = path.join(REPO_ROOT, 'decks/demo/index.ts')
+export const DEFAULT_CONTENT_ENTRIES = [
+  DEFAULT_CONTENT_ENTRY,
+  path.join(REPO_ROOT, 'decks/blueprint/index.ts'),
+]
 
-export const createContentCheckServer = (root = APP_ROOT) => createServer({
+export const createContentCheckServer = (root = REPO_ROOT) => createServer({
   root,
   configFile: false,
   logLevel: 'error',
@@ -21,6 +26,7 @@ export const createContentCheckServer = (root = APP_ROOT) => createServer({
   optimizeDeps: { noDiscovery: true, include: [] },
   resolve: { dedupe: ['vue'] },
   server: {
+    fs: { allow: [REPO_ROOT] },
     host: '127.0.0.1',
     port: 0,
     hmr: false,
@@ -445,7 +451,7 @@ const resolveDeckExport = (mod) => {
  */
 export async function checkDeckContent(options) {
   const entry = path.resolve(options.cwd ?? APP_ROOT, options.entry)
-  const root = options.root ? path.resolve(options.root) : APP_ROOT
+  const root = options.root ? path.resolve(options.root) : REPO_ROOT
   const errors = []
   let server
   let deck

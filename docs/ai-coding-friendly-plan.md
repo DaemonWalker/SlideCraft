@@ -99,32 +99,40 @@ QA（绝不进入离线 HTML）
 
 ```text
 SlideCraft/
-├─ package.json                     # private，可选 npm workspaces 根
+├─ package.json                     # private，npm workspaces 根（app、packages/*、decks/*）与统一脚本
+├─ package-lock.json                # 唯一锁文件（.npmrc 在根目录指定 registry）
 ├─ packages/
 │  ├─ core/
-│  │  ├─ package.json               # @slidecraft/core
+│  │  ├─ package.json               # @slidecraft/core（0.1.0，源码导出）
+│  │  ├─ tsconfig.json              # vue-tsc --noEmit 自身 typecheck
+│  │  ├─ README.md
 │  │  └─ src/
-│  │     ├─ index.ts                # 公共导出
+│  │     ├─ index.ts                # 公共导出（唯一公共入口）
+│  │     ├─ vite.ts                 # ./vite 子路径：导出 attachmentLimits / AttachmentLimitsOptions
+│  │     ├─ attachment-limits.ts    # 附件大小校验与 Data URL 转换插件
+│  │     ├─ env.d.ts                # .vue / ?attachment / vite/client 声明
 │  │     ├─ createSlideCraftApp.ts
 │  │     ├─ App.vue
-│  │     ├─ core/                   # 含 types、Slide、useDeck、presenter 等
-│  │     ├─ components/
-│  │     ├─ i18n/
-│  │     ├─ styles/                 # 含 global 与 themes
-│  │     └─ runtime/                # DeckSlide 包装、消息注册等内部实现
-│  └─ qa/
+│  │     ├─ core/                   # types、define、Slide、SlideViewport、useDeck、presenter 等
+│  │     ├─ components/             # 含 LanguagePicker.vue、index.ts、layout/、content/
+│  │     ├─ i18n/                   # 框架字典 app/showcase、decks 注册根与 SSR 守卫
+│  │     ├─ styles/                 # global.css 与 themes/engineering-blueprint.css
+│  │     └─ runtime/                # DeckSlide.vue、useSlideI18n.ts、slideContext.ts
+│  └─ qa/                           # 阶段 4 建立（当前尚未创建）
 │     ├─ package.json               # @slidecraft/qa，含 bin 声明
 │     ├─ src/                       # Node-only TS 源码
 │     └─ fixtures/                  # 最小外部课件测试夹具，可按需建立
-├─ decks/                           # 或在过渡期内保留于 app/src/decks
-│  ├─ demo/
-│  └─ blueprint/
-└─ app/                             # 框架开发外壳与 showcase 构建入口
+├─ decks/
+│  ├─ demo/                         # 默认示例课件（slidecraft-deck-demo，含 assets/）
+│  └─ blueprint/                    # 工程蓝图示例课件（slidecraft-deck-blueprint）
+├─ templates/
+│  └─ slides/                       # 7 个公共模板 SFC + 同名 .ts 内容定义示例 + index.ts
+├─ examples/
+│  └─ external-minimal/             # 独立于根 workspaces 的真实 file: 依赖外部最小课件示例
+└─ app/                             # 框架开发外壳、开发组装层 main.ts 与 showcase 构建入口
 ```
 
-迁移过程中不要求一次把所有目录移完。逻辑解耦优先于目录搬迁：先在 `app/src/` 内完成运行时与课件契约解耦，再抽取 `packages/core`。若采用 npm workspaces，确保所有 workspace 包版本与本地依赖解析一致；如果使用 `file:`，在 Vite 配置 `resolve.dedupe: ['vue']` 并确保只有一个 Vue 实例。
-
-`@slidecraft/core` 的 `peerDependencies` 声明 `vue`；`@lucide/vue` 等由 core 直接使用的依赖必须明确声明。第一阶段可让 core 导出源码入口，由消费方 Vite 编译 `.vue`；如果改为预构建 `dist`，必须同时验证类型声明、样式、SVG 和 `?attachment`。
+`@slidecraft/core` 的 `peerDependencies` 声明 `vue`（`^3.5.13`）；`@lucide/vue` 声明在 `dependencies`。当前第一阶段采用**源码导出**：`exports["."]` 指向 `./src/index.ts`（导出 `.ts` 与 `.vue` 源文件），不建预构建 `dist`，修改源码即时生效；消费方 Vite 必须配置 `@vitejs/plugin-vue` 和 `resolve.dedupe: ['vue']`（本项目同时 dedupe `@lucide/vue`）确保只有一个 Vue 实例。`vue` 在根 `node_modules` 只有一份提升安装，锁文件统一在根目录维护。后续若改为预构建 `dist`，必须重新验证类型声明、样式、SVG 和 `?attachment`。
 
 ## 4. 最终课件目录与接口契约
 
@@ -257,7 +265,7 @@ const bullets = computed(() => tm<string[]>('bullets'))
 
 实现要求：
 
-1. 框架提供统一的内部页面渲染包装器（实现名 `DeckSlide`，位于 `app/src/runtime/DeckSlide.vue`，props 为 `{ deck: DeckDefinition; slide: SlideDefinition }`），通过 Vue `provide/inject` 提供当前 `deck.id`、`slide.id` 和 `defaultLocale`，不输出额外 DOM 包裹元素并负责输出 `data-slide-id`；`AudienceView` 因此接收 `deck` prop。
+1. 框架提供统一的内部页面渲染包装器（实现名 `DeckSlide`，位于 `packages/core/src/runtime/DeckSlide.vue`，props 为 `{ deck: DeckDefinition; slide: SlideDefinition }`），通过 Vue `provide/inject` 提供当前 `deck.id`、`slide.id` 和 `defaultLocale`，不输出额外 DOM 包裹元素并负责输出 `data-slide-id`；`AudienceView` 因此接收 `deck` prop。
 2. 普通演示、演讲者视图当前页／下一页、观众视图都使用同一包装路径，不能只改 `App.vue` 后导致演讲者窗口内容路径不一致。
 3. `useSlideI18n().t()` 的读取顺序为：当前 `locale` 的页面字段 → 当前课件 `defaultLocale` 的页面字段 → 明确失败标记或开发警告。不能继续写死回退 `'zh-CN'`。
 4. `App.vue` 的标题、章节、时长、备注读取也通过统一的课件消息读取函数使用 `defaultLocale` 回退。框架界面 `app.*` 继续使用现有全局回退规则。
@@ -277,7 +285,7 @@ createSlideCraftApp({
 })
 ```
 
-它负责注册课件内容、加载框架样式（包括默认与按需隔离的主题样式）、创建 Vue 应用并挂载。`App.vue` 只接收 `deck` 等抽象输入，不 import 任何 `decks/*`。
+它负责加载框架样式（`global.css` 与 `engineering-blueprint.css`）、在传入 `deck` 时调用 `registerDeckMessages(deck)` 并挂载只接收 `deck` prop 的 `App.vue`（`App.vue` 不 import 任何 `decks/*`）。`CreateSlideCraftAppOptions` 另提供可选 `rootComponent?: Component` 供开发组装层覆盖根组件；core 内部不再判断 `import.meta.env.MODE === 'showcase'`，也不 import `ShowcaseApp`（阶段 3 调整）。
 
 独立课件的 `src/main.ts` 类似：
 
@@ -288,7 +296,7 @@ import deck from './deck'
 createSlideCraftApp({ deck })
 ```
 
-框架开发入口保留 demo／blueprint 预览与 showcase 选择，但只存在于开发组装文件，不进入通用 `App.vue` 的依赖关系。
+框架开发入口 `app/src/main.ts` 保留 demo／blueprint（`?deck=blueprint`）预览与 showcase 选择：showcase 模式下动态 `import('./showcase/ShowcaseApp.vue')` 后调用 `createSlideCraftApp({ rootComponent: ShowcaseApp })`，普通模式调用 `createSlideCraftApp({ deck })`。这些组装逻辑只存在于 `app/src/main.ts`，不进入 core 或通用 `App.vue` 的依赖关系。
 
 ## 五、页面模板与组件发现
 
@@ -330,7 +338,7 @@ templates/slides/
 
 `@slidecraft/qa` 提供 `content` 检查。为了能加载包含 Vue SFC 的课件入口，优先利用 Vite Node API 创建临时 server，并使用 `server.ssrLoadModule()` 加载指定课件入口，再在 `finally` 中关闭 server；不要用 Node 直接 `import()` `.vue`。
 
-> 阶段 2 落地与 SSR 兼容说明：当前可复用核心为 `app/scripts/content-check.mjs`（导出 `checkDeckContent`、`validateDeckDefinition`、`createContentCheckServer`、`formatContentIssue` 等，纯校验与 Vite 加载分离，阶段 4 可直接迁移或包装进 `@slidecraft/qa`），CLI 为 `app/scripts/check-content.mjs`（`--entry` 可重复，无 `--entry` 时默认 `src/decks/demo/index.ts`）。临时 server 使用 `configFile: false`、`appType: 'custom'`、`plugins: [attachmentLimits(), vue()]`、`optimizeDeps: { noDiscovery: true, include: [] }`（避免关闭时依赖预扫描 esbuild 竞态报错）和 `server: { host: '127.0.0.1', port: 0, hmr: false }`，`finally` 中 `await server.close()`。`i18n/index.ts` 已对 `window`/`document` 增加 SSR 守卫（无浏览器全局时跳过存储与 `<html lang>` 副作用），因此 `ssrLoadModule` 可在 Node 中加载含页面的完整模块图；静态 `density` 校验通过 SFC 编译组件的 `__file` 读取源码中的 `<Slide density="...">` 字面量。
+> 阶段 2 落地与 SSR 兼容说明：当前可复用核心为 `app/scripts/content-check.mjs`（导出 `checkDeckContent`、`validateDeckDefinition`、`createContentCheckServer`、`formatContentIssue` 等，纯校验与 Vite 加载分离，阶段 4 可直接迁移或包装进 `@slidecraft/qa`），CLI 为 `app/scripts/check-content.mjs`（`--entry` 可重复，无 `--entry` 时默认 `src/decks/demo/index.ts`）。临时 server 使用 `configFile: false`、`appType: 'custom'`、`plugins: [attachmentLimits(), vue()]`、`optimizeDeps: { noDiscovery: true, include: [] }`（避免关闭时依赖预扫描 esbuild 竞态报错）和 `server: { host: '127.0.0.1', port: 0, hmr: false }`，`finally` 中 `await server.close()`。`i18n/index.ts` 已对 `window`/`document` 增加 SSR 守卫（无浏览器全局时跳过存储与 `<html lang>` 副作用），因此 `ssrLoadModule` 可在 Node 中加载含页面的完整模块图；静态 `density` 校验通过 SFC 编译组件的 `__file` 读取源码中的 `<Slide density="...">` 字面量。**阶段 3 更新**：core 代码已迁至 `packages/core/src/`，`attachmentLimits` 由 `content-check.mjs` 直接从 `@slidecraft/core/vite` 导入；默认无参数时同时检查 `decks/demo/index.ts` 和 `decks/blueprint/index.ts`（`--entry` 可重复指定任意入口）；server 默认 `root` 为仓库根并设置 `server.fs.allow: [REPO_ROOT]`，保留 `resolve.dedupe: ['vue']`，`ssrLoadModule('@slidecraft/core')` 与 `ssrLoadModule(课件绝对入口)` 均正常且共用同一 Vue 实例。
 
 检查：
 
@@ -765,7 +773,7 @@ AI 的标准自验证步骤：
 }
 ```
 
-QA 包如果使用预编译 `dist`，在修改其源码后要先构建 QA 包；core 如果采用源码导出，修改后由消费方 Vite 编译。开发文档必须明确哪种模式，避免 AI 修改源码后看到旧产物。
+QA 包如果使用预编译 `dist`，在修改其源码后要先构建 QA 包；**core 当前已确定为源码导出（`exports['.'] = './src/index.ts'`）**，修改后由消费方 Vite 直接编译，无预构建 `dist`，但消费方必须配 `resolve.dedupe: ['vue']` 与 `@vitejs/plugin-vue`。对于子路径 `@slidecraft/core/vite`（`attachmentLimits`），内部相对导入使用显式 `.ts` 后缀（`./attachment-limits.ts`），使 Node 22.18+/24 原生类型擦除可直接加载。
 
 ### 稳定后
 
@@ -840,6 +848,17 @@ QA 包如果使用预编译 `dist`，在修改其源码后要先构建 QA 包；
 - 普通、演讲者、观众三条渲染路径的标题、正文和备注来源一致。
 
 ### 阶段 3：抽取 `@slidecraft/core` 与公共模板
+
+> 状态：已完成。
+>
+> - **包位置与依赖**：`packages/core`（`@slidecraft/core`，`version: 0.1.0`，`type: module`，`peerDependencies: { vue: '^3.5.13' }`，`dependencies: { '@lucide/vue': '^1.70.0' }`）。根目录建立 private npm workspaces（`["app", "packages/*", "decks/*"]`），统一使用根 `package-lock.json`，删除旧 `app/package-lock.json`，`app/.npmrc` 移至根目录；`app` 与 `decks/demo`、`decks/blueprint` 以 `"@slidecraft/core": "file:..."` 声明依赖（npm 链接到同一 workspace 包符号链接，根 `node_modules` 只有一份提升的 `vue`）。
+> - **导出模式（源码导出）**：`exports` 为 `.` -> `./src/index.ts`、`./vite` -> `./src/vite.ts`、`./styles/global.css` 与 `./styles/engineering-blueprint.css`；不建预构建 `dist`，改源码即时生效，由消费方 Vite（`@vitejs/plugin-vue`）编译。提供 `packages/core/tsconfig.json` 与 `npm run typecheck`（`vue-tsc --noEmit`，含 `src/env.d.ts`）。`./vite` 子路径导出 `attachmentLimits` 与 `AttachmentLimitsOptions`，内部使用 `./attachment-limits.ts` 显式后缀，使 Node 原生类型擦除与 Vite 配置均可直接加载，独立课件无需深引 `app/` 文件。
+> - **运行时迁移与 showcase 分支调整**：运行时、`App.vue`、`createSlideCraftApp.ts`、组件、`i18n`（保留 SSR `window`/`document` 守卫）、`styles` 全部迁入 `packages/core/src/`。core **不再 import `ShowcaseApp`**；`CreateSlideCraftAppOptions` 新增可选 `rootComponent?: Component`，`app/src/main.ts` 在 `import.meta.env.MODE === 'showcase'` 分支通过动态 `import('./showcase/ShowcaseApp.vue')` 挂载展示站，普通模式按 `?deck=blueprint` 选择 `blueprintDeck` 或 `demoDeck`。`app/vite.config.ts` 配置 `resolve.dedupe: ['vue', '@lucide/vue']` 与 `moduleGraphGuard`（`app/scripts/module-graph-guard.ts`，读取 `this.getModuleIds()` 与 `chunk.modules`），普通构建下拒绝 `ShowcaseApp.vue`/`src/showcase/` 和任何 QA／Playwright 模块。`app/src/showcase/` 改为从 `@slidecraft/core` 导入公共组件、类型与 `useI18n`（除局部源码模板字符串外），展示站自用资源移至 `app/src/showcase/assets/`，demo 示意图复制到 `decks/demo/assets/`。
+> - **外置课件与 `check:content`**：`demo` 与 `blueprint` 移至 `decks/demo`（`slidecraft-deck-demo`）和 `decks/blueprint`（`slidecraft-deck-blueprint`），`index.ts`、各页 `index.ts` 与 `Slide.vue` 只从 `@slidecraft/core` 导入框架代码/组件/类型/`useSlideI18n`。`check:content` 核心仍为 `app/scripts/content-check.mjs`、CLI 为 `app/scripts/check-content.mjs`（无 `--entry` 默认同时检查 demo 与 blueprint；`--entry` 可重复传相对 `app/` 或绝对路径），临时 server 增加 `server.fs.allow: [REPO_ROOT]` 并保留 `resolve.dedupe: ['vue']`，`ssrLoadModule` 加载外置课件与 `@slidecraft/core` 源码正常。
+> - **公共模板**：`templates/slides/` 包含 `CoverSlide.vue`、`BulletSlide.vue`、`TwoColumnSlide.vue`、`CodeExplainSlide.vue`、`DataTableSlide.vue`、`ArchitectureSlide.vue`、`CustomSlide.vue`，每个模板配同名 `.ts`（`defineSlide` + `content` 示例）及 `index.ts`（`templateExampleDeck` 演示 `theme: 'engineering-blueprint'` 与 `auto/low/regular/full` density）。模板纳入 `app/tsconfig.json` 类型检查，并由 `app/tests/templates.test.mjs` 在 `zh-CN`/`en` × 蓝图/默认主题下经 `DeckSlide` 编译渲染断言。
+> - **包边界与模块图自动化**：`app/tests/package-boundaries.test.mjs` 静态扫描 core 源码/package.json 无 `decks`、`app`、showcase、QA、Playwright 反向依赖，扫描 `decks/*` 与外部示例 src 无相对越界/深层导入；并真实执行一次 Vite 构建到临时目录（`finally` 删除）检查 Rollup 模块图无 showcase/QA 且只有 1 个 `vue.runtime.esm-bundler.js` 模块。另对 `findForbiddenModules` 做正负向单元断言。
+> - **外部 `file:` 课件验证**：保留示例位于 `examples/external-minimal/`（刻意**不加入**根 `workspaces`，有自己的 `package-lock.json`、`src/deck/{index.ts,messages.ts}`、`src/main.ts`、两页 `slides/<id>/`、本地 SVG 和 `?attachment` 附件、`vite.config.ts` 使用 `base: './'`、`resolve.dedupe: ['vue', '@lucide/vue']`、`attachmentLimits()`（来自 `@slidecraft/core/vite`）与 `vite-plugin-singlefile`）。在本目录真实执行 `npm install`（冷缓存约 24s、清空 node_modules 后热缓存复装约 8.5s、53 个包，`node_modules/@slidecraft/core` 指向 `../../packages/core` 的符号链接，`npm ls` 确认单一 `vue@3.5.48` 去重实例）→ `npm run build`（`vue-tsc --noEmit && vite build`，约 5～10s，`dist/index.html` 约 216 kB）→ 无头 Edge 以 `file://` 离线打开实测通过：挂载、2 页翻页（ArrowRight/Home/End/Hash）、界面语言切换回退、SVG 加载完成（`naturalWidth > 0`）、附件 `<a download>` 内嵌 `data:` 链接可用、0 外部 HTTP 请求、0 `pageerror`/console error/`[SlideCraft]` 警告/多 Vue 实例警告。外部示例内还提供 `README.md` 与 `AGENTS.md`。
+> - **本阶段综合验证结果**：`packages/core` 自身 `typecheck`、根 `npm run typecheck`、`app` 下 `typecheck`、`check:content`（demo+blueprint）、`npm test`（12 项全通过）、`npm run check`、`npm run build:pages` 与最后收尾的 `npm run build`（保持 `app/dist/index.html` 为普通课件产物）全部退出码 0。无头 Edge（`file://`）实测 `app/dist/index.html`（默认 `data-theme="default"`、9 页、英文切换）与 `?deck=blueprint`（`data-theme="engineering-blueprint"`、9 页、日文切换）均翻页/深链接正常、0 外部请求/异常/`[SlideCraft]` 警告；独立临时目录的 `build:pages` 产物和 `npm run dev:showcase`（临时启动、测后立即关闭并验证端口释放）均正常挂载 30 个组件目录入口。CI `.github/workflows/pages.yml` 已更新为根 `npm ci`、Node 24、缓存根 `package-lock.json`、执行 `npm run build:pages --workspace slidecraft-vue` 并上传 `app/dist`。未修改三语言框架字典文案（无用户可见文案变化），未改动根目录已跟踪单文件 HTML，未执行 git commit/push。
 
 目标：形成真实可安装包边界，而不是只有源码目录约定。
 

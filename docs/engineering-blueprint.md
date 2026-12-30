@@ -6,10 +6,10 @@
 
 ## 1. 启用主题
 
-在自己的课件入口文件（`app/src/decks/my-course/index.ts`）中用 `defineDeck` 声明 `theme: 'engineering-blueprint'`：
+在自己的课件入口文件（`decks/my-course/index.ts`）中用 `defineDeck` 声明 `theme: 'engineering-blueprint'`：
 
 ```ts
-import { defineDeck } from '../../core/define'
+import { defineDeck } from '@slidecraft/core'
 import cover from './slides/cover'
 import concept from './slides/concept'
 import messages from './messages'
@@ -28,13 +28,13 @@ export const myCourse = defineDeck({
 
 - `DeckDefinition.theme` 的可选类型为 `DeckTheme = 'default' | 'engineering-blueprint'`（从 `core/types.ts` 导出），省略时等价于 `'default'`。
 - 主题由框架统一应用到普通演示画布、演讲者视图的当前页／下一页预览、观众副屏画布：三条路径都把 `deck.theme` 传给 `SlideViewport`，最终渲染为 `.slide-canvas[data-theme='...']` 属性；三条路径渲染页面都经过 `DeckSlide`。
-- 主题样式文件 `app/src/styles/themes/engineering-blueprint.css` 在 `app/src/createSlideCraftApp.ts` 中随 `global.css` 一起加载，离线单文件构建时一并内嵌，不依赖远程字体、CDN 或网络请求。
+- 主题样式文件 `packages/core/src/styles/themes/engineering-blueprint.css` 在 `packages/core/src/createSlideCraftApp.ts` 中随 `global.css` 一起加载，离线单文件构建时一并内嵌，不依赖远程字体、CDN 或网络请求。
 - 主题只改变视觉表现，不改变课件文本、讲师备注、页序、Hash 路由、多语言和翻页交互。
 - 课件文案写在各页 `content` 和课件级 `messages` 中，启动时自动注册到 `decks.<deck.id>` 命名空间，与 `theme` 字段互不耦合。
 
 ### 在线预览内置示例课件
 
-仓库内置了一套 9 页的工程蓝图示例课件，目录为 `app/src/decks/blueprint/`，完整覆盖封面、目录、章节、标准讲解、架构、对比、表格、代码和实践骨架，并提供中、日、英三份文案（每页 `content` 与 `messages.ts`）。
+仓库内置了一套 9 页的工程蓝图示例课件，目录为 `decks/blueprint/`，完整覆盖封面、目录、章节、标准讲解、架构、对比、表格、代码和实践骨架，并提供中、日、英三份文案（每页 `content` 与 `messages.ts`）。
 
 开发模式下直接打开以下地址即可预览，无需修改 `App.vue`：
 
@@ -42,7 +42,7 @@ export const myCourse = defineDeck({
 http://localhost:7100/?deck=blueprint
 ```
 
-构建后的离线单文件同样支持 `dist/index.html?deck=blueprint`。组装入口 `app/src/main.ts` 根据 `?deck=blueprint` 选择 `blueprintDeck`（`app/src/decks/blueprint/index.ts`），调用 `createSlideCraftApp({ deck })` 后内容注册到 `decks.blueprint`，不会覆盖或混入默认示例的 `decks.demo`。正常制作正式课件时，按[课件制作](authoring.md)在 `main.ts` 中调用 `createSlideCraftApp({ deck: myCourse })` 即可，无需也不应修改 `App.vue`；预览参数只用于框架自带的这套示例。
+构建后的离线单文件同样支持 `dist/index.html?deck=blueprint`。组装入口 `app/src/main.ts` 根据 `?deck=blueprint` 选择 `blueprintDeck`（`decks/blueprint/index.ts`），调用 `createSlideCraftApp({ deck })` 后内容注册到 `decks.blueprint`，不会覆盖或混入默认示例的 `decks.demo`。正常制作正式课件时，按[课件制作](authoring.md)在 `main.ts` 中调用 `createSlideCraftApp({ deck: myCourse })` 即可，无需也不应修改 `App.vue`；预览参数只用于框架自带的这套示例。
 
 ## 2. 色彩与字阶约定
 
@@ -106,10 +106,7 @@ http://localhost:7100/?deck=blueprint
 
 ```vue
 <script setup lang="ts">
-import Slide from '../../../../core/Slide.vue'
-import ArchitectureDiagram from '../../../../components/content/ArchitectureDiagram.vue'
-import Callout from '../../../../components/content/Callout.vue'
-import { useSlideI18n } from '../../../../runtime/useSlideI18n'
+import { ArchitectureDiagram, Callout, Slide, useSlideI18n } from '@slidecraft/core'
 
 const { t } = useSlideI18n()
 </script>
@@ -182,7 +179,7 @@ const { t } = useSlideI18n()
 
 ## 5. 页面骨架与示例页对照
 
-创建课件时按内容选择骨架，不要每页套同一个模板。下表中的骨架都可以在 `app/src/decks/blueprint/slides/<id>/` 中找到可直接参考的完整页面（组件为 `Slide.vue`，对应文案与同页 `index.ts` 的 `content`）：
+创建课件时按内容选择骨架，不要每页套同一个模板。下表中的骨架都可以在 `decks/blueprint/slides/<id>/` 中找到可直接参考的完整页面（组件为 `Slide.vue`，对应文案与同页 `index.ts` 的 `content`）：
 
 | 骨架 | 组合方式 | 示例文件（`slides/` 下） |
 | --- | --- | --- |
@@ -204,7 +201,7 @@ const { t } = useSlideI18n()
 3. **组装标准组件**：优先用 `Slide`、布局组件、`Card`、`Callout`、`DataTable`、`CodeBlock` 和图形组件，文案通过 `useSlideI18n()` 的 `t()` / `computed(() => tm<T>())` 放在该页 `index.ts` 的 `content` 中；按课件 `defaultLocale`/`locales` 配置需要提供的语言即可（内置示例保留中、日、英）。
 4. **控制颜色与密度**：一页主蓝＋最多一种功能色；先让 `density="auto"` 工作，确认确有需要再显式写 `low` / `regular` / `full`。
 5. **执行验收**：
-   - `cd app && npm run check && npm run build` 通过（或 `npm run check:content -- --entry src/decks/my-course/index.ts`）。
+   - 在根目录 `npm run typecheck` 通过，并在 `app/` 执行 `npm run check && npm run build`（或 `npm run check:content -- --entry ../decks/my-course/index.ts`）。
    - 逐页查看 `1920 × 1080` 画布，无 `[SlideCraft]` 溢出警告、无红色溢出轮廓。
    - 切换中、日、英三种语言，标题保持 48px，长文本不撑破卡片或代码区。
    - 在系统开启 `prefers-reduced-motion` 时入场动画自动关闭（全局样式已强制降级）。
@@ -221,6 +218,6 @@ const { t } = useSlideI18n()
 
 ## 7. 实现边界与后续演进
 
-- 主题样式集中在 `app/src/styles/themes/engineering-blueprint.css`，全部选择器以 `.slide-canvas[data-theme='engineering-blueprint']` 为前缀，优先级高于组件 scoped 样式，无需使用 `!important`。
+- 主题样式集中在 `packages/core/src/styles/themes/engineering-blueprint.css`，全部选择器以 `.slide-canvas[data-theme='engineering-blueprint']` 为前缀，优先级高于组件 scoped 样式，无需使用 `!important`。
 - `DeckDefinition.theme`、`SlideViewport.theme` 和 `Slide.density` 都是可选字段；`theme` 属于 `defineDeck` 输入并自动透传到三条渲染路径，无需在页面或外壳手动拼接选择器。
-- 蓝图示例目录 `app/src/decks/blueprint/` 已采用按页面聚合结构（`messages.ts`＋`slides/<id>/{Slide.vue,index.ts}`），文案运行时注册到 `decks.blueprint`；未来 `core` 抽取为包时，主题样式与 `theme`／`density` 语义随 `@slidecraft/core` 原样迁移。
+- 蓝图示例目录 `decks/blueprint/` 已采用按页面聚合结构（`messages.ts`＋`slides/<id>/{Slide.vue,index.ts}`），文案运行时注册到 `decks.blueprint`；主题样式、`theme`／`density` 语义与公共导出已由 `@slidecraft/core` 包承载。可复制的公共页面模板位于仓库 `templates/slides/`（其中 `ArchitectureSlide.vue` 演示蓝图友好的主图布局，`templates/slides/index.ts` 中的 `templateExampleDeck` 演示 `theme: 'engineering-blueprint'` 搭配）。

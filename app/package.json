@@ -7,16 +7,18 @@
     "dev": "vite --host 0.0.0.0",
     "dev:showcase": "vite --host 0.0.0.0 --mode showcase",
     "typecheck": "vue-tsc --noEmit",
+    "typecheck:core": "npm run --prefix ../packages/core typecheck",
     "build": "npm run typecheck && vite build",
     "build:offline": "npm run build",
     "build:pages": "npm run typecheck && vite build --mode showcase",
     "preview": "vite preview --host 0.0.0.0",
     "check:content": "node scripts/check-content.mjs",
-    "test": "node --test tests/content-check.test.mjs",
-    "check": "npm run typecheck && node scripts/check-content.mjs --entry src/decks/demo/index.ts --entry src/decks/blueprint/index.ts"
+    "test": "node --test tests/*.test.mjs",
+    "check": "npm run typecheck && npm run check:content"
   },
   "dependencies": {
     "@lucide/vue": "^1.70.0",
+    "@slidecraft/core": "file:../packages/core",
     "vue": "^3.5.13"
   },
   "devDependencies": {

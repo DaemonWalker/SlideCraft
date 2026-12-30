@@ -11,6 +11,7 @@ import {
 
 const testsDir = path.dirname(fileURLToPath(import.meta.url))
 const appRoot = path.resolve(testsDir, '..')
+const repoRoot = path.resolve(appRoot, '..')
 const cliPath = path.join(appRoot, 'scripts', 'check-content.mjs')
 const tempRoot = path.join(appRoot, 'tests', `.tmp-content-${process.pid}-${Date.now()}`)
 
@@ -22,9 +23,8 @@ const toImportPath = (fromDir, target) => {
 const writeFixture = async (name, files) => {
   const dir = path.join(tempRoot, name)
   await fs.mkdir(dir, { recursive: true })
-  const defineTsImport = toImportPath(dir, path.join(appRoot, 'src/core/define.ts'))
   for (const [fileName, rawContent] of Object.entries(files)) {
-    const content = rawContent.replaceAll('__DEFINE_TS_IMPORT__', defineTsImport)
+    const content = rawContent.replaceAll('__DEFINE_TS_IMPORT__', '@slidecraft/core')
     await fs.writeFile(path.join(dir, fileName), content, 'utf-8')
   }
   return path.join(dir, 'entry.ts')
@@ -295,12 +295,12 @@ test('补充边界：locales 缺 defaultLocale、非法 theme 与静态 density 
 
 test('4. 提供英文但缺 bullets / notes 字段时检查通过；运行时按当前语言 → defaultLocale 回退且不显示原始路径', async () => {
   const slideI18nDir = path.join(tempRoot, 'partial-en-fallback')
-  const slideI18nImport = toImportPath(slideI18nDir, path.join(appRoot, 'src/runtime/useSlideI18n.ts'))
+
   const entry = await writeFixture('partial-en-fallback', {
     'ProbeSlide.vue': `
       <script setup lang="ts">
       import { computed } from 'vue'
-      import { useSlideI18n } from '${slideI18nImport}'
+      import { useSlideI18n } from '@slidecraft/core'
       const { t, tm } = useSlideI18n()
       const bullets = computed(() => tm<string[]>('bullets'))
       const nested = computed(() => tm<string>('nested.value'))
@@ -356,7 +356,7 @@ test('4. 提供英文但缺 bullets / notes 字段时检查通过；运行时按
   const enDefaultEntry = path.join(enDefaultDir, 'entry-en-default.ts')
   const slideImportRel = toImportPath(enDefaultDir, path.join(enDefaultDir, 'ProbeSlide.vue'))
   await fs.writeFile(enDefaultEntry, `
-    import { defineDeck, defineSlide } from '${toImportPath(enDefaultDir, path.join(appRoot, 'src/core/define.ts'))}'
+    import { defineDeck, defineSlide } from '@slidecraft/core'
     import ProbeSlide from '${slideImportRel}'
     export default defineDeck({
       id: 'en-default-course',
@@ -388,17 +388,17 @@ test('4. 提供英文但缺 bullets / notes 字段时检查通过；运行时按
   const enDefaultCheck = await checkDeckContent({ entry: enDefaultEntry })
   assert.equal(enDefaultCheck.ok, true, JSON.stringify(enDefaultCheck.errors, null, 2))
 
-  const server = await createContentCheckServer(appRoot)
+  const server = await createContentCheckServer(repoRoot)
   try {
     await server.listen()
-    const [{ createSSRApp, h }, { renderToString }, deckSlideMod, i18nMod, useSlideMod] = await Promise.all([
+    const [{ createSSRApp, h }, { renderToString }, coreMod] = await Promise.all([
       import('vue'),
       import('@vue/server-renderer'),
-      server.ssrLoadModule('/src/runtime/DeckSlide.vue'),
-      server.ssrLoadModule('/src/i18n/index.ts'),
-      server.ssrLoadModule('/src/runtime/useSlideI18n.ts'),
+      server.ssrLoadModule('@slidecraft/core'),
     ])
-    const DeckSlideComponent = deckSlideMod.default
+    const DeckSlideComponent = coreMod.DeckSlide
+    const i18nMod = coreMod
+    const useSlideMod = coreMod
 
     const { default: partialDeck } = await server.ssrLoadModule(entry)
     i18nMod.registerDeckMessages(partialDeck)

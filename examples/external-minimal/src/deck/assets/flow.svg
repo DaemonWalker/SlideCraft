@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 240" role="img" aria-label="flow">
+  <rect x="16" y="60" width="160" height="120" rx="16" fill="#eef4ff" stroke="#2563eb" stroke-width="3"/>
+  <text x="96" y="126" text-anchor="middle" font-size="26" font-family="sans-serif" fill="#172033">Vue SFC</text>
+  <path d="M186 120 H250" stroke="#2563eb" stroke-width="4"/>
+  <path d="M242 110 L256 120 L242 130 Z" fill="#2563eb"/>
+  <rect x="260" y="60" width="160" height="120" rx="16" fill="#f0fdfa" stroke="#0f766e" stroke-width="3"/>
+  <text x="340" y="126" text-anchor="middle" font-size="26" font-family="sans-serif" fill="#172033">Vite Build</text>
+  <path d="M430 120 H494" stroke="#0f766e" stroke-width="4"/>
+  <path d="M486 110 L500 120 L486 130 Z" fill="#0f766e"/>
+  <rect x="504" y="60" width="120" height="120" rx="16" fill="#172033"/>
+  <text x="564" y="126" text-anchor="middle" font-size="24" font-family="sans-serif" fill="#f8fafc">HTML</text>
+</svg>

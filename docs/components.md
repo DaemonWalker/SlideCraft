@@ -1,14 +1,15 @@
 # 组件参考
 
-可复用组件从 `app/src/components/index.ts` 统一导出：
+所有公共组件（含 `Slide`、`SlideViewport`、`LanguagePicker` 和全部布局、内容组件）与相关类型都从 `@slidecraft/core` 公共入口导出：
 
 ```ts
-import { TwoColumn, Card, BulletList } from '../../../components'
+import { Slide, TwoColumn, Card, BulletList } from '@slidecraft/core'
+import type { ComparisonMetric, ArchitectureNode } from '@slidecraft/core'
 ```
 
-`Slide` 和 `SlideViewport` 属于核心模块，需从 `core/` 单独导入。
+源码位于 `packages/core/src/components/` 与 `packages/core/src/core/Slide.vue`，根出口 `packages/core/src/index.ts` 统一导出组件与 Props/数据接口类型。外部独立课件、内置示例（`decks/*`）和公共模板（`templates/slides/`）都必须使用该包公共入口，不得深层导入组件 `.vue` 文件路径。
 
-[在线组件库](https://daemonwalker.github.io/SlideCraft/)提供全部布局与内容组件的真实预览和示例代码。新增或修改公共组件时，同步维护 `app/src/showcase/catalog.ts`、`ComponentExample.vue` 和三份 `app/src/i18n/showcase.ts` 字典。
+[在线组件库](https://daemonwalker.github.io/SlideCraft/)提供全部布局与内容组件的真实预览和示例代码（`app/src/showcase/` 本身也通过 `@slidecraft/core` 导入组件）。新增或修改公共组件时，同步维护 `packages/core/src/components/index.ts`（如含新类型也在 `src/index.ts` 补充 `export type`）、`app/src/showcase/catalog.ts`、`ComponentExample.vue` 和 `packages/core/src/i18n/showcase.ts` 字典。
 
 ## 核心页面组件
 
@@ -271,8 +272,8 @@ Slots：由 `items` 动态决定，例如 `javascript`、`typescript`。
 
 ```vue
 <script setup lang="ts">
-import { AttachmentDownload } from '../../../components'
-import practiceFile from '../../../assets/attachments/practice.zip?attachment'
+import { AttachmentDownload } from '@slidecraft/core'
+import practiceFile from '../../assets/attachments/practice.zip?attachment'
 </script>
 
 <template>
@@ -339,11 +340,11 @@ Slots：`input`、`transform`、`output`，分别覆盖对应段的默认 `CodeB
   direction="vertical"
   :show-arrows="false"
   :transform-code="transform"
-  :transform-caption="t('deck.slides.example.transform')"
+  :transform-caption="t('transform')"
   :output-code="output"
   output-language="json"
-  :output-caption="t('deck.slides.example.output')"
-  :aria-label="t('deck.slides.example.flowAriaLabel')"
+  :output-caption="t('output')"
+  :aria-label="t('flowAriaLabel')"
 />
 ```
 
@@ -368,7 +369,7 @@ Slots：`input`、`transform`、`output`，分别覆盖对应段的默认 `CodeB
   language="json"
   :highlight-paths="['user.address.city', 'items[0].id']"
   :highlight-lines="[2]"
-  :caption="t('deck.slides.example.dataCaption')"
+  :caption="t('dataCaption')"
 />
 ```
 
@@ -530,7 +531,7 @@ interface ArchitectureEdge {
 
 `x`、`y` 是节点中心坐标。连线端点会自动落在节点边界；引用不存在的节点时忽略该连线。标题和说明应保持简短，复杂架构应拆成多页。
 
-`ArchitectureNodeIcon` 与 `ArchitectureNode` 均从 `components/content/ArchitectureDiagram.vue` 导出。`icon` 为可选字段，映射到内置 `@lucide/vue` 图标（其中 `browser` 使用 `AppWindow` 图标）：
+`ArchitectureNodeIcon`、`ArchitectureNode`（以及 `ArchitectureEdge`、`ArchitectureNodeKind`）均从 `@slidecraft/core` 导出（使用 `import type { ... } from '@slidecraft/core'`）。`icon` 为可选字段，映射到内置 `@lucide/vue` 图标（其中 `browser` 使用 `AppWindow` 图标）：
 
 - 不传 `icon` 时节点坐标、尺寸与文字位置与扩展前完全一致。
 - 传入 `icon` 后，节点默认高度由 86 变为 112，顶部居中显示 30×30 图标，颜色与该节点 `kind` 的边框色一致；`title` 与 `description` 基线随图标自动下移，与图标保持间距。显式传入 `height` 的节点仍按自定义高度渲染。
@@ -678,9 +679,9 @@ Slots：
 **与翻页键的交互**：`keyboard: true` 时，组件在捕获阶段监听键盘。`ArrowRight` / `ArrowDown` / `Space` / `PageDown` 前进一步，`ArrowLeft` / `ArrowUp` / `PageUp` 后退一步，消费按键时调用 `preventDefault()` 与 `stopPropagation()`。处于首步（`activeStep` 为 `0`）时后退键直接放行给上一页；处于末步再前进时触发 `finish` 并放行按键，由 `App.vue` 自然进入下一页。输入框聚焦、弹层 `dialog[open]` 打开或修饰键按下时不拦截；同一页建议只让一个 `StepReveal` 启用 `keyboard`。
 
 ```vue
-<StepReveal v-model:active-step="step" :steps="steps" :aria-label="t('deck.slides.debug.ariaLabel')">
-  <template #before>{{ t('deck.slides.debug.question') }}</template>
-  <template #after>{{ t('deck.slides.debug.conclusion') }}</template>
+<StepReveal v-model:active-step="step" :steps="steps" :aria-label="t('ariaLabel')">
+  <template #before>{{ t('question') }}</template>
+  <template #after>{{ t('conclusion') }}</template>
 </StepReveal>
 ```
 
@@ -720,17 +721,17 @@ Slots：
   :speed="240"
   loop
   highlight-latest
-  :aria-label="t('deck.slides.tokenMachine.fullSentence')"
+  :aria-label="t('fullSentence')"
 >
-  <template #label>{{ t('deck.slides.tokenMachine.exampleLabel') }}</template>
-  {{ t('deck.slides.tokenMachine.exampleNote') }}
+  <template #label>{{ t('exampleLabel') }}</template>
+  {{ t('exampleNote') }}
 </TypewriterText>
 ```
 
 ## 使用约定
 
-- 颜色和字体优先引用 `global.css` 中的主题变量。
+- 颜色和字体优先引用 `packages/core/src/styles/global.css` 中的主题变量。
 - 间距数值 Props 默认按 px 处理，不要传入带单位的字符串。
 - 列表、表格和流程数组若来自字典，使用 `computed(() => tm<T>(path))`。
-- 组件不满足设计时，可以在页面内编写局部 HTML/CSS，或新增通用组件并从 `components/index.ts` 导出。
+- 组件不满足设计时，可以在页面内编写局部 HTML/CSS，或新增通用组件并从 `packages/core/src/components/index.ts` 导出（自动经根入口公开）。
 - 修改公共 Props 或 Slots 后，同步检查所有使用位置并更新本文档。

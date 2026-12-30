@@ -1,6 +1,6 @@
 # 多语言
 
-多语言状态与框架字典位于 `app/src/i18n/index.ts`，课件多语言内容位于各课件的 `messages.ts` 和 `slides/<id>/index.ts`。框架当前支持三种语言代码（`Locale` 定义在 `app/src/core/types.ts`）：
+多语言状态与框架字典位于 `packages/core/src/i18n/index.ts`（随 `@slidecraft/core` 源码导出），课件多语言内容位于各课件的 `messages.ts` 和 `slides/<id>/index.ts`。框架当前支持三种语言代码（`Locale` 定义在 `packages/core/src/core/types.ts`，并从 `@slidecraft/core` 作为类型导出）：
 
 | 语言代码 | 语言 | 框架界面 `app.*` 默认回退 | 课件内容默认回退 |
 | --- | --- | --- | --- |
@@ -12,7 +12,7 @@
 
 ## 1. 框架字典与课件字典的边界
 
-`app/src/i18n/index.ts` **只保留框架字典**：
+`packages/core/src/i18n/index.ts` **只保留框架字典**（框架代码中不 import 任何 `decks/*`）：
 
 ```text
 app        # 工具栏、导航、弹层、备注空态、演讲者界面、快捷键与无障碍标签
@@ -30,7 +30,7 @@ decks.<deck.id>
    └─ 页面自己的正文、数组、对象字段
 ```
 
-一次应用只加载一套课件；`?deck=blueprint` 的选择只发生在组装入口 `app/src/main.ts`。
+一次应用只加载一套课件；`?deck=blueprint` 的选择只发生在开发组装入口 `app/src/main.ts`。
 
 ## 2. 课件语言策略：`defaultLocale` 与 `locales`
 
@@ -45,12 +45,12 @@ decks.<deck.id>
 
 ## 3. 页面内取词：`useSlideI18n()`
 
-位于 `app/src/runtime/useSlideI18n.ts`（也可从 `app/src/index.ts` 导入），返回 `{ t, tm }`：
+实现位于 `packages/core/src/runtime/useSlideI18n.ts`，由 `@slidecraft/core` 公共入口导出，返回 `{ t, tm }`：
 
 ```vue
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useSlideI18n } from '../../../../runtime/useSlideI18n'
+import { useSlideI18n } from '@slidecraft/core'
 
 const { t, tm } = useSlideI18n()
 const bullets = computed(() => tm<string[]>('bullets'))
@@ -77,11 +77,11 @@ const bullets = computed(() => tm<string[]>('bullets'))
 
 ### 作用域约束与三条渲染路径
 
-`useSlideI18n` 通过 Vue `provide/inject` 获取当前 `deck.id`、`slide.id` 和 `defaultLocale`，提供者是统一包装器 `app/src/runtime/DeckSlide.vue`（props `{ deck, slide }`）。框架的普通演示、演讲者当前页、演讲者下一页预览和观众视图都使用 `<SlideViewport><DeckSlide ... /></SlideViewport>` 路径。在包装器之外（或未包装的普通组件 `setup` 中）调用 `useSlideI18n()` 会直接抛出带 `DeckSlide` 说明的错误。
+`useSlideI18n` 通过 Vue `provide/inject` 获取当前 `deck.id`、`slide.id` 和 `defaultLocale`，提供者是统一包装器 `packages/core/src/runtime/DeckSlide.vue`（亦从 `@slidecraft/core` 导出）（props `{ deck, slide }`）。框架的普通演示、演讲者当前页、演讲者下一页预览和观众视图都使用 `<SlideViewport><DeckSlide ... /></SlideViewport>` 路径。在包装器之外（或未包装的普通组件 `setup` 中）调用 `useSlideI18n()` 会直接抛出带 `DeckSlide` 说明的错误。
 
 ## 4. 外壳元数据与框架界面取词
 
-- 课件级标题、页面标题、章节、时长和备注统一由 `i18n/index.ts` 的 `useDeckContent(deck)` 读取，回退顺序为当前 `locale` → `defaultLocale`。它返回 `{ deckT, slideTitle, slideSection, slideDuration, slideNotes }`，供 `App.vue`、`PresenterView.vue` 和 `useDeck` 的标题回调使用，因此底部导航、总览、备注弹层、演讲者页眉和 `document.title` 来源完全一致。可选的 `duration`/`notes` 在两种语言都缺失时返回空字符串，不显示原始路径。
+- 课件级标题、页面标题、章节、时长和备注统一由 `packages/core/src/i18n/index.ts` 的 `useDeckContent(deck)` 读取（也从 `@slidecraft/core` 导出），回退顺序为当前 `locale` → `defaultLocale`。它返回 `{ deckT, slideTitle, slideSection, slideDuration, slideNotes }`，供 `App.vue`、`PresenterView.vue` 和 `useDeck` 的标题回调使用，因此底部导航、总览、备注弹层、演讲者页眉和 `document.title` 来源完全一致。可选的 `duration`/`notes` 在两种语言都缺失时返回空字符串，不显示原始路径。
 - 框架工具栏、按钮、弹层标题和无障碍标签使用 `useI18n()` 的 `t('app.*')`，回退规则仍是 `当前 locale` → `'zh-CN'`（框架界面始终按三语言维护完整）。页面里如需引用框架按钮文案，也用 `useI18n()` 而不是 `useSlideI18n()`。
 - `useI18n()` 继续返回 `{ locale, locales, t, tm, setLocale }`：`locale` 为当前语言响应式 ref，`locales` 为框架支持语言常量数组，`setLocale(value)` 设置语言。框架的 `t`/`tm` 仍使用 `当前 locale → zh-CN` 回退。
 
@@ -104,6 +104,6 @@ const bullets = computed(() => tm<string[]>('bullets'))
 - 字符串用 `useSlideI18n().t`（或框架界面用 `useI18n().t`）；数组和对象用 `computed(() => tm<T>(...))`。
 - 图片 `alt`、无障碍标签和讲师备注按需翻译；非基础语言缺字段允许回退，不必机械补齐所有键。
 - 长文本在启用的各语言下切换后无内容溢出。
-- 在 `app/` 运行 `npm run check:content -- --entry <课件入口>` 与 `npm run build` 验证。
+- 在 `app/` 运行 `npm run check:content -- --entry <课件入口>`（如 `../decks/my-course/index.ts`）与 `npm run build` 验证；根目录可执行 `npm run typecheck` 同时检查 core 与模板。
 
-如需为**框架本身**新增一种界面语言（例如 `ko`），属于框架级改动而非普通课件操作：需在 `core/types.ts` 的 `Locale`、`i18n/index.ts` 的 `locales` 和 `app` 字典、`i18n/showcase.ts` 的展示站字典、`LanguagePicker.vue` 的 `labels` 以及 `global.css` 的排版规则中同步扩展，并运行完整构建与测试。普通课件不需要扩展框架语言列表。
+如需为**框架本身**新增一种界面语言（例如 `ko`），属于框架级改动而非普通课件操作：需在 `packages/core/src/core/types.ts` 的 `Locale`、`packages/core/src/i18n/index.ts` 的 `locales` 和 `app` 字典、`i18n/showcase.ts` 的展示站字典、`LanguagePicker.vue` 的 `labels` 以及 `global.css` 的排版规则中同步扩展，并运行完整构建与测试。普通课件不需要扩展框架语言列表。
