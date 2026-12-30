@@ -38,7 +38,20 @@ export async function runContentCommand(options: ContentCommandOptions = {}): Pr
     async (session) => {
       for (const entry of entries) {
         if (session.signal.aborted) break
-        const res = await checkDeckContent({ entry, cwd })
+        const res = await checkDeckContent({
+          entry,
+          cwd,
+          signal: session.signal,
+          onServer: (server) => {
+            session.setServer({
+              server,
+              url: '',
+              port: 0,
+              rootDir: cwd,
+              close: () => server.close(),
+            })
+          },
+        })
         for (const issue of res.errors) {
           session.reporter.addIssue({
             rule: issue.rule,

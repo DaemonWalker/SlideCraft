@@ -1,7 +1,7 @@
 import path from 'node:path'
 import type { ViteDevServer } from 'vite'
 import { createContentCheckServer, resolveDeckExport, validateDeckDefinition } from './content-check.ts'
-import { allocateOsPort } from './server.ts'
+import { allocateOsPort, getViteServerUrl } from './server.ts'
 
 export const DEFAULT_SNAPSHOT_FILE = 'qa-snapshot.json'
 
@@ -36,16 +36,26 @@ export async function loadDeckForSnapshot(options: {
   const entry = path.resolve(options.cwd, options.entry)
   let server: ViteDevServer | undefined
   let closed = false
-  const closeServer = async () => {
-    if (closed) return
-    closed = true
-    await server?.close().catch(() => undefined)
+  let closingPromise: Promise<void> | null = null
+  const closeServer = (): Promise<void> => {
+    if (closed) return Promise.resolve()
+    if (closingPromise) return closingPromise
+    closingPromise = (async () => {
+      if (server) await server.close()
+      closed = true
+    })().catch((error) => {
+      closingPromise = null
+      throw error
+    })
+    return closingPromise
   }
   try {
     server = await createContentCheckServer(options.cwd)
     const port = await allocateOsPort()
     options.onServer?.(server, port, closeServer)
     await server.listen(port)
+    const listening = getViteServerUrl(server)
+    options.onServer?.(server, listening.port, closeServer)
     const mod = await server.ssrLoadModule(entry)
     const deck = resolveDeckExport(mod as Record<string, unknown>)
     if (!deck) throw new Error(`课件入口未导出包含 slides 数组的 DeckDefinition：${entry}`)

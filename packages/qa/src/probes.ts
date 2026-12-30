@@ -180,6 +180,24 @@ export interface ProbeEvaluationOptions {
   targetLocales: string[]
   targetSlideNumbers: number[]
   partialScope: boolean
+  incomplete?: boolean
+  signal?: AbortSignal
+}
+
+export function canWriteProbeBaseline(args: {
+  measured: ProbeMeasurementRecord[]
+  incomplete?: boolean
+  signalAborted?: boolean
+}): { ok: boolean; reason?: string } {
+  if (args.signalAborted) return { ok: false, reason: '收到中断信号（AbortSignal 已触发），拒绝写入探针基线。' }
+  if (args.incomplete) return { ok: false, reason: '探针测量过程不完整（incomplete），拒绝写入不完整基线。' }
+  if (!Array.isArray(args.measured) || args.measured.length === 0) {
+    return { ok: false, reason: '探针测量结果为空（measured.length === 0），拒绝写入空基线。' }
+  }
+  if (args.measured.some((record) => Boolean(record.errorKind))) {
+    return { ok: false, reason: '存在选择器或间距选择器未命中的测量记录（errorKind），拒绝写入基线。' }
+  }
+  return { ok: true }
 }
 
 const readBaselineFile = async (file: string): Promise<ProbeBaselineFile> => {
@@ -191,12 +209,14 @@ const readBaselineFile = async (file: string): Promise<ProbeBaselineFile> => {
   return parsed
 }
 
-const writeBaselineFileAtomic = async (file: string, data: ProbeBaselineFile): Promise<void> => {
+const writeBaselineFileAtomic = async (file: string, data: ProbeBaselineFile, signal?: AbortSignal): Promise<boolean> => {
   await fs.mkdir(path.dirname(file), { recursive: true })
   const tmpFile = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${Date.now()}.tmp`)
   try {
     await fs.writeFile(tmpFile, JSON.stringify(data, null, 2) + '\n', 'utf8')
+    if (signal?.aborted) return false
     await fs.rename(tmpFile, file)
+    return true
   } finally {
     await fs.rm(tmpFile, { force: true }).catch(() => undefined)
   }
@@ -221,33 +241,60 @@ export async function evaluateProbesAndBaseline(options: ProbeEvaluationOptions)
     return entries
   }
 
+  const emitMeasurementError = (record: ProbeMeasurementRecord): boolean => {
+    if (record.errorKind === 'selector-not-found') {
+      reporter.addIssue({
+        severity: 'error',
+        rule: 'probe-selector-not-found',
+        phase: 'probes',
+        message: `探针 ${record.probe} 找不到目标选择器：${record.missingSelector ?? record.selector}`,
+        selector: record.missingSelector ?? record.selector,
+        pageId: record.pageId,
+        pageIndex: record.pageIndex,
+        locale: record.locale,
+        screenshot: record.screenshot,
+      })
+      return true
+    }
+    if (record.errorKind === 'spacing-not-found') {
+      reporter.addIssue({
+        severity: 'error',
+        rule: 'probe-spacing-selector-not-found',
+        phase: 'probes',
+        message: `探针 ${record.probe} 的 spacing 找不到参照选择器：${record.missingSelector ?? '-'}`,
+        selector: record.missingSelector ?? record.selector,
+        pageId: record.pageId,
+        pageIndex: record.pageIndex,
+        locale: record.locale,
+        screenshot: record.screenshot,
+      })
+      return true
+    }
+    return false
+  }
+
   if (updateBaseline) {
-    for (const record of measured) {
-      if (record.errorKind === 'selector-not-found') {
-        reporter.addIssue({
-          severity: 'error',
-          rule: 'probe-selector-not-found',
-          phase: 'probes',
-          message: `探针 ${record.probe} 找不到目标选择器：${record.missingSelector ?? record.selector}`,
-          selector: record.missingSelector ?? record.selector,
-          pageId: record.pageId,
-          pageIndex: record.pageIndex,
-          locale: record.locale,
-          screenshot: record.screenshot,
-        })
-      } else if (record.errorKind === 'spacing-not-found') {
-        reporter.addIssue({
-          severity: 'error',
-          rule: 'probe-spacing-selector-not-found',
-          phase: 'probes',
-          message: `探针 ${record.probe} 的 spacing 找不到参照选择器：${record.missingSelector ?? '-'}`,
-          selector: record.missingSelector ?? record.selector,
-          pageId: record.pageId,
-          pageIndex: record.pageIndex,
-          locale: record.locale,
-          screenshot: record.screenshot,
-        })
-      }
+    for (const record of measured) emitMeasurementError(record)
+    const gate = canWriteProbeBaseline({
+      measured,
+      incomplete: options.incomplete,
+      signalAborted: options.signal?.aborted,
+    })
+    if (!gate.ok) {
+      reporter.addIssue({
+        severity: 'error',
+        rule: measured.length === 0 ? 'probe-baseline-empty-measurement' : 'probe-baseline-write-refused',
+        phase: 'probes',
+        message: gate.reason ?? '基线写入门禁未通过，拒绝写入探针基线。',
+        file: baselineFile,
+      }, { bypassRules: true })
+      reporter.setMeta({
+        details: {
+          ...(reporter.meta.details ?? {}),
+          probes: { baselineFile, updateBaseline: true, baselineUpdated: false, abortedDueToMeasurementError: true, reason: gate.reason },
+        },
+      })
+      return { mismatchCount: 0, baselineUpdated: false }
     }
     const failedMeasurement = reporter.issues.some((issue) => issue.phase === 'probes' && issue.severity === 'error')
     if (failedMeasurement) {
@@ -274,13 +321,45 @@ export async function evaluateProbesAndBaseline(options: ProbeEvaluationOptions)
         // Existing file unreadable/corrupt: full rewrite with freshly measured values is safe on explicit update.
       }
     }
+    if (options.signal?.aborted) {
+      reporter.addIssue({
+        severity: 'error',
+        rule: 'probe-baseline-write-refused',
+        phase: 'probes',
+        message: '写入前收到中断信号，已取消探针基线写入。',
+        file: baselineFile,
+      }, { bypassRules: true })
+      reporter.setMeta({
+        details: {
+          ...(reporter.meta.details ?? {}),
+          probes: { baselineFile, updateBaseline: true, baselineUpdated: false, abortedDueToMeasurementError: true },
+        },
+      })
+      return { mismatchCount: 0, baselineUpdated: false }
+    }
     const fileData: ProbeBaselineFile = {
       version: 1,
       updatedAt: new Date().toISOString(),
       tolerancePx,
       entries: mergedEntries,
     }
-    await writeBaselineFileAtomic(baselineFile, fileData)
+    const written = await writeBaselineFileAtomic(baselineFile, fileData, options.signal)
+    if (!written) {
+      reporter.addIssue({
+        severity: 'error',
+        rule: 'probe-baseline-write-refused',
+        phase: 'probes',
+        message: '原子重命名前收到中断信号，已取消探针基线写入。',
+        file: baselineFile,
+      }, { bypassRules: true })
+      reporter.setMeta({
+        details: {
+          ...(reporter.meta.details ?? {}),
+          probes: { baselineFile, updateBaseline: true, baselineUpdated: false, abortedDueToMeasurementError: true },
+        },
+      })
+      return { mismatchCount: 0, baselineUpdated: false }
+    }
     reporter.setMeta({
       details: {
         ...(reporter.meta.details ?? {}),
@@ -304,6 +383,38 @@ export async function evaluateProbesAndBaseline(options: ProbeEvaluationOptions)
     return { mismatchCount: 0, baselineUpdated: true }
   }
 
+  if (options.probeCount > 0 && measured.length === 0) {
+    if (options.partialScope) {
+      reporter.setMeta({
+        details: {
+          ...(reporter.meta.details ?? {}),
+          probes: { baselineFile, updateBaseline: false, baselineUpdated: false, measuredCount: 0, mismatchCount: 0, skippedByScope: true },
+        },
+      })
+      reporter.addIssue({
+        severity: 'info',
+        rule: 'probe-skipped-by-scope',
+        phase: 'probes',
+        message: `当前 --slides/--locales 局部范围内没有适用的探针测量（共 ${options.probeCount} 个探针），跳过基线比较。`,
+      })
+      return { mismatchCount: 0, baselineUpdated: false }
+    }
+    reporter.addIssue({
+      severity: 'error',
+      rule: 'probe-empty-measurement',
+      phase: 'probes',
+      message: `全量范围内探针未产生任何测量记录（配置了 ${options.probeCount} 个探针），拒绝判为通过。`,
+      file: baselineFile,
+    }, { bypassRules: true })
+    reporter.setMeta({
+      details: {
+        ...(reporter.meta.details ?? {}),
+        probes: { baselineFile, updateBaseline: false, baselineUpdated: false, measuredCount: 0, mismatchCount: 0 },
+      },
+    })
+    return { mismatchCount: 0, baselineUpdated: false }
+  }
+
   let baseline: ProbeBaselineFile
   try {
     baseline = await readBaselineFile(baselineFile)
@@ -320,33 +431,7 @@ export async function evaluateProbesAndBaseline(options: ProbeEvaluationOptions)
 
   let mismatchCount = 0
   for (const record of measured) {
-    if (record.errorKind === 'selector-not-found') {
-      reporter.addIssue({
-        severity: 'error',
-        rule: 'probe-selector-not-found',
-        phase: 'probes',
-        message: `探针 ${record.probe} 找不到目标选择器：${record.missingSelector ?? record.selector}`,
-        selector: record.missingSelector ?? record.selector,
-        pageId: record.pageId,
-        pageIndex: record.pageIndex,
-        locale: record.locale,
-        screenshot: record.screenshot,
-      })
-      mismatchCount += 1
-      continue
-    }
-    if (record.errorKind === 'spacing-not-found') {
-      reporter.addIssue({
-        severity: 'error',
-        rule: 'probe-spacing-selector-not-found',
-        phase: 'probes',
-        message: `探针 ${record.probe} 的 spacing 找不到参照选择器：${record.missingSelector ?? '-'}`,
-        selector: record.missingSelector ?? record.selector,
-        pageId: record.pageId,
-        pageIndex: record.pageIndex,
-        locale: record.locale,
-        screenshot: record.screenshot,
-      })
+    if (emitMeasurementError(record)) {
       mismatchCount += 1
       continue
     }

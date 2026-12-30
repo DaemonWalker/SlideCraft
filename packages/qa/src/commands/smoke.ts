@@ -1,6 +1,7 @@
 import path from 'node:path'
 import type { Page } from 'playwright-core'
 import { prepareHttpTarget, runSession } from '../lifecycle.ts'
+import { validateQaConfig } from '../config.ts'
 import {
   buildPageUrl,
   canvasLocator,
@@ -45,16 +46,19 @@ export interface SmokeOptions {
   config?: QaConfig
   root?: string
   configFile?: string
+  viteConfigFile?: string
   baseUrl?: string
   query?: string
   headed?: boolean
   edgePath?: string
+  settleTimeoutMs?: number
 }
 
 export async function runSmokeCommand(options: SmokeOptions = {}): Promise<CommandResult> {
   const cwd = path.resolve(options.cwd ?? process.cwd())
   const outDir = path.resolve(cwd, options.outDir ?? '.slidecraft-qa')
   const config = options.config ?? {}
+  const settleTimeoutMs = options.settleTimeoutMs ?? config.settleTimeoutMs ?? 2500
 
   return runSession(
     {
@@ -65,12 +69,24 @@ export async function runSmokeCommand(options: SmokeOptions = {}): Promise<Comma
       args: { baseUrl: options.baseUrl, root: options.root },
     },
     async (session) => {
+      try {
+        validateQaConfig(config)
+      } catch (error) {
+        session.reporter.addIssue({
+          severity: 'error',
+          rule: 'qa-config-invalid',
+          phase: 'smoke',
+          message: error instanceof Error ? error.message : String(error),
+        }, { bypassRules: true })
+        return
+      }
       const { baseUrl } = await prepareHttpTarget(session, options)
       const browser = session.browser!
       const context = session.trackContext(await browser.newContext({
         viewport: { width: 1440, height: 900 },
         deviceScaleFactor: 1,
       }))
+      try {
       await seedLocaleStorage(context, config.locales?.[0] ?? 'zh-CN')
       const page = await context.newPage()
       const pageErrors: string[] = []
@@ -91,7 +107,8 @@ export async function runSmokeCommand(options: SmokeOptions = {}): Promise<Comma
           const details = (await fn(sub)) ?? undefined
           checks.push({ name, ok: true, details })
         } catch (error) {
-          checks.push({ name, ok: false, details: { error: error instanceof Error ? error.message : String(error) } })
+          checks.push({ name, ok: false, details: { error: error instanceof Error ? error.message : String(error), interrupted: session.signal.aborted } })
+          if (session.signal.aborted) return
           session.reporter.addIssue({
             rule: 'smoke-check-failed',
             phase: 'smoke',
@@ -237,7 +254,7 @@ export async function runSmokeCommand(options: SmokeOptions = {}): Promise<Comma
 
       await runStep('small-viewport-1280x800-16-9', async () => {
         await page.setViewportSize({ width: 1280, height: 800 })
-        await settlePage(page, { timeoutMs: 2500 })
+        await settlePage(page, { timeoutMs: settleTimeoutMs })
         const box = await canvasLocator(page).boundingBox()
         assertState(Boolean(box), '1280x800 下画布 boundingBox 为空')
         const ratio = box!.width / box!.height
@@ -352,6 +369,7 @@ export async function runSmokeCommand(options: SmokeOptions = {}): Promise<Comma
           deviceScaleFactor: 1,
           hasTouch: true,
         }))
+        try {
         await seedLocaleStorage(touchContext, locales[0] ?? 'zh-CN')
         const touchPage = await touchContext.newPage()
         await touchPage.goto(buildPageUrl(baseUrl, 1, options.query), { waitUntil: 'domcontentloaded', timeout: 30_000 })
@@ -459,8 +477,10 @@ export async function runSmokeCommand(options: SmokeOptions = {}): Promise<Comma
           throw new Error(`${error instanceof Error ? error.message : String(error)}（${await readTouchDiag()}）`)
         }
 
-        await touchContext.close().catch(() => undefined)
         return { skipped: false, transport: 'CDP Input.dispatchTouchEvent', threshold: { absDxPx: 60, dxToDyRatio: 1.3 }, results }
+        } finally {
+          await touchContext.close().catch(() => undefined)
+        }
       })
 
       await runStep('hash-boundary-clamp-and-page-errors', async () => {
@@ -479,6 +499,9 @@ export async function runSmokeCommand(options: SmokeOptions = {}): Promise<Comma
         },
       })
       void languageListbox
+      } finally {
+        await context.close().catch(() => undefined)
+      }
     },
   )
 }

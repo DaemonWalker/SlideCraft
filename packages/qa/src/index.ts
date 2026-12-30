@@ -1,5 +1,5 @@
 export { runCli } from './cli.ts'
-export { loadQaConfig } from './config.ts'
+export { loadQaConfig, validateQaConfig, QaConfigError } from './config.ts'
 export { runContentCommand, runContentCli } from './commands/content.ts'
 export { runVisualCommand } from './commands/visual.ts'
 export { runSmokeCommand, isOverviewDialogOpen, isLanguageMenuOpen } from './commands/smoke.ts'

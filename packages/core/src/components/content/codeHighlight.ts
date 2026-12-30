@@ -5,6 +5,20 @@ export interface CodeToken {
   tone?: CodeTokenTone
 }
 
+export interface CodeHighlightRange {
+  line: number
+  start: number
+  end: number
+}
+
+export interface CodeLineToken extends CodeToken {
+  rangeHighlighted: boolean
+}
+
+export function normalizeCode(code: string): string {
+  return code.replace(/\r\n/g, '\n')
+}
+
 const commonKeywords = [
   'async', 'await', 'break', 'case', 'catch', 'class', 'const', 'continue', 'default',
   'else', 'export', 'extends', 'finally', 'for', 'from', 'function', 'if', 'implements',
@@ -39,7 +53,7 @@ const aliases: Record<string, string> = {
   zsh: 'shell',
 }
 
-const tokenPattern = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|--[^\n]*|#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|\b\d+(?:\.\d+)?\b|\b[A-Za-z_][\w-]*\b)/g
+const tokenPattern = /(\/\*[\s\S]*?\*\/|\/\/[^\n]*|--[^\n]*|#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|(?<![\w$.])-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\w.])|\b[A-Za-z_][\w-]*\b)/g
 
 export function highlightLine(line: string, language = ''): CodeToken[] {
   const normalizedLanguage = aliases[language.toLowerCase()] ?? language.toLowerCase()
@@ -57,13 +71,13 @@ export function highlightLine(line: string, language = ''): CodeToken[] {
     const remainder = line.slice(index + text.length)
     if (text.startsWith('/*') || text.startsWith('//')) {
       tone = 'comment'
-    } else if (text.startsWith('#') && ['properties', 'python', 'shell', 'yaml'].includes(normalizedLanguage)) {
+    } else if (text.startsWith('#') && ['python', 'shell', 'yaml'].includes(normalizedLanguage)) {
       tone = 'comment'
     } else if (text.startsWith('--') && normalizedLanguage === 'sql') {
       tone = 'comment'
     } else if (/^["'`]/.test(text)) {
       tone = normalizedLanguage === 'json' && /^\s*:/.test(remainder) ? 'property' : 'string'
-    } else if (/^\d/.test(text)) {
+    } else if (/^-?\d/.test(text)) {
       tone = 'number'
     } else if (normalizedLanguage === 'xml' && /<\/?$/.test(line.slice(0, index))) {
       tone = 'tag'
@@ -81,4 +95,41 @@ export function highlightLine(line: string, language = ''): CodeToken[] {
 
   if (lastIndex < line.length) tokens.push({ text: line.slice(lastIndex) })
   return tokens.length ? tokens : [{ text: '' }]
+}
+
+export function tokenizeLine(
+  line: string,
+  lineNumber: number,
+  language = '',
+  syntax = true,
+  highlightRanges: CodeHighlightRange[] = [],
+): CodeLineToken[] {
+  const tokens: CodeToken[] = syntax ? highlightLine(line, language) : [{ text: line }]
+  const ranges = highlightRanges.filter((range) => (
+    range.line === lineNumber && range.start >= 0 && range.end > range.start
+  ))
+  if (!ranges.length) return tokens.map((token) => ({ ...token, rangeHighlighted: false }))
+
+  let lineOffset = 0
+  return tokens.flatMap((token) => {
+    const tokenStart = lineOffset
+    const tokenEnd = tokenStart + token.text.length
+    lineOffset = tokenEnd
+    const boundaries = new Set([0, token.text.length])
+    for (const range of ranges) {
+      if (range.start > tokenStart && range.start < tokenEnd) boundaries.add(range.start - tokenStart)
+      if (range.end > tokenStart && range.end < tokenEnd) boundaries.add(range.end - tokenStart)
+    }
+    const points = [...boundaries].sort((a, b) => a - b)
+    return points.slice(0, -1).map((start, index) => {
+      const end = points[index + 1]
+      return {
+        text: token.text.slice(start, end),
+        tone: token.tone,
+        rangeHighlighted: ranges.some((range) => (
+          range.start < tokenStart + end && range.end > tokenStart + start
+        )),
+      }
+    })
+  })
 }

@@ -79,6 +79,12 @@ const onKeydown = (event: KeyboardEvent) => {
       void chooseLocale(locales[activeIndex.value])
       break
     default:
+      if (!event.ctrlKey && !event.metaKey && !event.altKey) {
+        if (['PageUp', 'PageDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+          event.preventDefault()
+        }
+        event.stopPropagation()
+      }
       return
   }
 
@@ -87,11 +93,11 @@ const onKeydown = (event: KeyboardEvent) => {
 }
 
 const onDocumentPointerdown = (event: PointerEvent) => {
-  if (isOpen.value && !root.value?.contains(event.target as Node)) closeMenu()
+  if (isOpen.value && !(event.target instanceof Node && root.value?.contains(event.target))) closeMenu()
 }
 
 const onDocumentFocusin = (event: FocusEvent) => {
-  if (isOpen.value && !root.value?.contains(event.target as Node)) closeMenu()
+  if (isOpen.value && !(event.target instanceof Node && root.value?.contains(event.target))) closeMenu()
 }
 
 onMounted(() => {

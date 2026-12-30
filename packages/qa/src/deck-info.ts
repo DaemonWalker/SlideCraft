@@ -40,6 +40,61 @@ export function resolveTargetSlides(slideCount: number, slidesArg?: string[] | s
   return [...pages].sort((a, b) => a - b)
 }
 
+export function resolveTargetSlidesStrict(slideCount: number, slidesArg?: string[] | string): number[] {
+  if (!Number.isInteger(slideCount) || slideCount < 1) {
+    throw new Error(`--slides 解析失败：总页数 slideCount 无效（${String(slideCount)}）。`)
+  }
+  if (slidesArg === undefined) {
+    return Array.from({ length: slideCount }, (_, i) => i + 1)
+  }
+  const label = JSON.stringify(slidesArg)
+  const items = Array.isArray(slidesArg)
+    ? slidesArg.map((item) => String(item).trim())
+    : slidesArg.split(',').map((s) => s.trim())
+  if (items.length === 0 || items.some((item) => item === '')) {
+    throw new Error(`--slides 参数解析结果为空或包含空段：${label}（总页数 ${slideCount}）。`)
+  }
+  const pages = new Set<number>()
+  for (const item of items) {
+    const match = item.match(/^(\d+)(?:-(\d+))?$/)
+    if (!match) {
+      throw new Error(`--slides 参数格式非法：${label}（无效项 "${item}"，应为正整数或 A-B 闭区间；总页数 ${slideCount}）。`)
+    }
+    const start = Number(match[1])
+    const end = match[2] !== undefined ? Number(match[2]) : start
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start || end > slideCount) {
+      throw new Error(`--slides 页码越界或区间非法：${label}（区间 ${item}，有效范围 1..${slideCount}）。`)
+    }
+    for (let n = start; n <= end; n += 1) pages.add(n)
+  }
+  if (pages.size === 0) {
+    throw new Error(`--slides 未解析出任何有效页码：${label}（总页数 ${slideCount}）。`)
+  }
+  return [...pages].sort((a, b) => a - b)
+}
+
+const SUPPORTED_DECK_LOCALES = ['zh-CN', 'ja', 'en']
+
+export function resolveTargetLocalesStrict(
+  optionsLocales?: string[] | string,
+  configLocales?: unknown,
+  runtimeLocales?: unknown,
+): string[] {
+  const source = optionsLocales !== undefined ? optionsLocales : (configLocales !== undefined ? configLocales : runtimeLocales)
+  let items: string[]
+  if (typeof source === 'string') {
+    items = source.split(',').map((s) => s.trim())
+  } else if (Array.isArray(source)) {
+    items = source.map((item) => (typeof item === 'string' ? item.trim() : item)) as string[]
+  } else {
+    throw new Error(`locales 必须是非空语言数组或逗号分隔字符串，收到：${JSON.stringify(source)}`)
+  }
+  if (!items.length || items.some((item) => typeof item !== 'string' || !SUPPORTED_DECK_LOCALES.includes(item))) {
+    throw new Error(`locales 含非法语言或为空：${JSON.stringify(source)}（仅支持 ${SUPPORTED_DECK_LOCALES.join('、')}，且非空）。`)
+  }
+  return [...new Set(items)]
+}
+
 export function buildPageUrl(baseUrl: string, pageNumber?: number, query = ''): string {
   const url = new URL(baseUrl)
   if (query) {

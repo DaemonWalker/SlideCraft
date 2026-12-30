@@ -1,13 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { highlightLine } from './codeHighlight'
-import type { CodeToken } from './codeHighlight'
+import { normalizeCode, tokenizeLine } from './codeHighlight'
+import type { CodeHighlightRange } from './codeHighlight'
 
-export interface CodeHighlightRange {
-  line: number
-  start: number
-  end: number
-}
+export type { CodeHighlightRange }
 
 const props = withDefaults(defineProps<{
   code: string
@@ -32,42 +28,11 @@ const props = withDefaults(defineProps<{
   syntax: true,
 })
 
-const tokenizeLine = (line: string, number: number) => {
-  const tokens: CodeToken[] = props.syntax ? highlightLine(line, props.language) : [{ text: line }]
-  const ranges = props.highlightRanges.filter((range) => (
-    range.line === number && range.start >= 0 && range.end > range.start
-  ))
-  if (!ranges.length) return tokens.map((token) => ({ ...token, rangeHighlighted: false }))
-
-  let lineOffset = 0
-  return tokens.flatMap((token) => {
-    const tokenStart = lineOffset
-    const tokenEnd = tokenStart + token.text.length
-    lineOffset = tokenEnd
-    const boundaries = new Set([0, token.text.length])
-    for (const range of ranges) {
-      if (range.start > tokenStart && range.start < tokenEnd) boundaries.add(range.start - tokenStart)
-      if (range.end > tokenStart && range.end < tokenEnd) boundaries.add(range.end - tokenStart)
-    }
-    const points = [...boundaries].sort((a, b) => a - b)
-    return points.slice(0, -1).map((start, index) => {
-      const end = points[index + 1]
-      return {
-        text: token.text.slice(start, end),
-        tone: token.tone,
-        rangeHighlighted: ranges.some((range) => (
-          range.start < tokenStart + end && range.end > tokenStart + start
-        )),
-      }
-    })
-  })
-}
-
-const lines = computed(() => props.code.replace(/\r\n/g, '\n').split('\n').map((line, index) => {
+const lines = computed(() => normalizeCode(props.code).split('\n').map((line, index) => {
   const number = props.startLine + index
   return {
     number,
-    tokens: tokenizeLine(line, number),
+    tokens: tokenizeLine(line, number, props.language, props.syntax, props.highlightRanges),
     highlighted: props.highlightLines.includes(number),
     error: props.errorLines.includes(number),
   }

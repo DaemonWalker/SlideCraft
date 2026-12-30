@@ -1,4 +1,5 @@
-import type { Locale } from '../i18n'
+import type { Locale } from './types'
+import { buildPresenterUrlFrom, parsePresenterSessionFromUrl } from './presenterProtocol.ts'
 
 export type PresenterFailure = 'permission' | 'no-screen' | 'popup' | 'fullscreen' | 'sync'
 
@@ -30,8 +31,11 @@ export type PresenterMessage =
   | { type: 'exit' }
 
 export class PresenterStartError extends Error {
-  constructor(public readonly failure: PresenterFailure) {
+  readonly failure: PresenterFailure
+
+  constructor(failure: PresenterFailure) {
     super(failure)
+    this.failure = failure
   }
 }
 
@@ -59,15 +63,10 @@ export const createPresenterSessionId = () => {
   return `${Date.now()}-${Math.random().toString(36).slice(2)}`
 }
 
-export const buildPresenterUrl = (sessionId: string, slideIndex: number) => {
-  const url = new URL(window.location.href)
-  url.searchParams.set('presenter', '1')
-  url.searchParams.set('session', sessionId)
-  url.hash = `/${slideIndex + 1}`
-  return url.href
-}
+export const buildPresenterUrl = (sessionId: string, slideIndex: number) => (
+  buildPresenterUrlFrom(window.location.href, sessionId, slideIndex)
+)
 
-export const getInitialPresenterSession = () => {
-  const params = new URLSearchParams(window.location.search)
-  return params.get('presenter') === '1' ? params.get('session') : null
-}
+export const getInitialPresenterSession = () => (
+  parsePresenterSessionFromUrl(window.location.search)
+)

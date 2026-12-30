@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ViteDevServer } from 'vite'
+import { QaSetupError } from './browser.ts'
 
 export async function allocateOsPort(): Promise<number> {
   return new Promise<number>((resolve, reject) => {
@@ -28,7 +29,7 @@ export interface QaServerHandle {
 
 const findRepoRoot = () => fileURLToPath(new URL('../../../', import.meta.url))
 
-const findCoreRoot = (): string | undefined => {
+export const findCoreRoot = (): string | undefined => {
   try {
     const resolved = import.meta.resolve('@slidecraft/core/vite')
     let dir = path.dirname(fs.realpathSync(fileURLToPath(resolved)))
@@ -42,8 +43,25 @@ const findCoreRoot = (): string | undefined => {
   return undefined
 }
 
+export function resolveViteConfigFile(
+  options: { configFile?: string; viteConfigFile?: string },
+  cwd = process.cwd(),
+): string | undefined {
+  const { configFile, viteConfigFile } = options
+  if (configFile && viteConfigFile && path.resolve(cwd, configFile) !== path.resolve(cwd, viteConfigFile)) {
+    throw new Error(`Vite 配置文件参数冲突：configFile="${configFile}" 与 viteConfigFile="${viteConfigFile}" 指向不同文件。`)
+  }
+  return viteConfigFile ?? configFile
+}
+
 export function resolveViteRoot(cwd: string, explicitRoot?: string): string {
-  if (explicitRoot) return path.resolve(cwd, explicitRoot)
+  if (explicitRoot) {
+    const resolved = path.resolve(cwd, explicitRoot)
+    if (!fs.existsSync(path.join(resolved, 'index.html'))) {
+      throw new QaSetupError('vite-root-invalid', `指定的 Vite root 缺少 index.html：${resolved}`)
+    }
+    return resolved
+  }
   const resolvedCwd = path.resolve(cwd)
   if (fs.existsSync(path.join(resolvedCwd, 'index.html'))) return resolvedCwd
   const appDir = path.join(resolvedCwd, 'app')
@@ -88,18 +106,19 @@ export function detachViteSignalHooks(snapshot: ReturnType<typeof snapshotProces
   }
 }
 
-export async function startQaServer(options: { cwd?: string; root?: string; configFile?: string } = {}): Promise<QaServerHandle> {
+export async function startQaServer(options: { cwd?: string; root?: string; configFile?: string; viteConfigFile?: string } = {}): Promise<QaServerHandle> {
   const cwd = path.resolve(options.cwd ?? process.cwd())
   const rootDir = resolveViteRoot(cwd, options.root)
-  if (!fs.existsSync(rootDir)) {
-    throw new Error(`指定的 Vite root 目录不存在：${rootDir}`)
+  if (!fs.existsSync(rootDir) || !fs.existsSync(path.join(rootDir, 'index.html'))) {
+    throw new QaSetupError('vite-root-invalid', `指定的 Vite root 不存在或缺少 index.html：${rootDir}`)
   }
+  const viteConfigFile = resolveViteConfigFile(options, cwd)
 
   const { createServer } = await import('vite')
   let server: ViteDevServer | undefined
   try {
-    const candidateConfig = options.configFile
-      ? path.resolve(cwd, options.configFile)
+    const candidateConfig = viteConfigFile
+      ? path.resolve(cwd, viteConfigFile)
       : ['vite.config.ts', 'vite.config.mts', 'vite.config.mjs', 'vite.config.js']
           .map((name) => path.join(rootDir, name))
           .find((p) => fs.existsSync(p))
@@ -131,16 +150,20 @@ export async function startQaServer(options: { cwd?: string; root?: string; conf
     await server.listen(osPort)
     const { url, port } = getViteServerUrl(server)
     const closing = server
-    let closed = false
+    let closePromise: Promise<void> | null = null
     return {
       server: closing,
       url,
       port,
       rootDir,
-      close: async () => {
-        if (closed) return
-        closed = true
-        await closing.close()
+      close: () => {
+        if (!closePromise) {
+          closePromise = closing.close().catch((error) => {
+            closePromise = null
+            throw error
+          })
+        }
+        return closePromise
       },
     }
   } catch (error) {

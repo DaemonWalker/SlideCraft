@@ -1,10 +1,9 @@
 import { readFileSync, existsSync } from 'node:fs'
-import { realpathSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ViteDevServer } from 'vite'
-import { allocateOsPort, detachViteSignalHooks, snapshotProcessSignalHooks } from './server.ts'
+import { allocateOsPort, detachViteSignalHooks, findCoreRoot, snapshotProcessSignalHooks } from './server.ts'
 
 export const SUPPORTED_LOCALES = ['zh-CN', 'ja', 'en']
 export const DECK_THEMES = ['default', 'engineering-blueprint']
@@ -25,20 +24,6 @@ export interface ContentIssue {
   path: string
   message: string
   suggestion: string
-}
-
-const findCoreRoot = (): string | undefined => {
-  try {
-    const url = import.meta.resolve('@slidecraft/core/vite')
-    let dir = path.dirname(realpathSync(fileURLToPath(url)))
-    while (dir !== path.dirname(dir)) {
-      if (path.basename(dir) === 'core' && existsSync(path.join(dir, 'package.json'))) return dir
-      dir = path.dirname(dir)
-    }
-  } catch {
-    return undefined
-  }
-  return undefined
 }
 
 export const createContentCheckServer = async (root = REPO_ROOT): Promise<ViteDevServer> => {
@@ -479,6 +464,8 @@ export interface ContentCheckOptions {
   cwd?: string
   root?: string
   entry: string
+  signal?: AbortSignal
+  onServer?: (server: ViteDevServer) => void
 }
 
 export interface ContentCheckResult {
@@ -495,9 +482,27 @@ export async function checkDeckContent(options: ContentCheckOptions): Promise<Co
   const errors: ContentIssue[] = []
   let server: ViteDevServer | undefined
   let deck: Record<string, unknown> | undefined
+  let closePromise: Promise<void> | null = null
+  const closeServer = () => {
+    if (!server) return Promise.resolve()
+    if (!closePromise) closePromise = server.close()
+    return closePromise
+  }
+  const onAbort = () => {
+    void closeServer().catch(() => undefined)
+  }
 
   try {
     server = await createContentCheckServer(root)
+    options.onServer?.(server)
+    if (options.signal) {
+      if (options.signal.aborted) onAbort()
+      else options.signal.addEventListener('abort', onAbort, { once: true })
+    }
+    if (options.signal?.aborted) {
+      await closeServer().catch(() => undefined)
+      return { ok: false, entry, errors, warnings: [] }
+    }
     await server.listen(await allocateOsPort())
     const mod = await server.ssrLoadModule(entry)
     deck = resolveDeckExport(mod)
@@ -523,7 +528,8 @@ export async function checkDeckContent(options: ContentCheckOptions): Promise<Co
       suggestion: '检查入口文件及页面 SFC、图片、SVG、?attachment 导入路径是否正确，修复语法或导入错误后重试。',
     })
   } finally {
-    if (server) await server.close().catch(() => undefined)
+    options.signal?.removeEventListener('abort', onAbort)
+    await closeServer().catch(() => undefined)
   }
 
   return {

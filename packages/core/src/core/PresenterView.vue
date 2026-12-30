@@ -6,6 +6,7 @@ import SlideViewport from './SlideViewport.vue'
 import DeckSlide from '../runtime/DeckSlide.vue'
 import type { DeckDefinition, SlideDefinition } from './types'
 import { useDeckContent, useI18n } from '../i18n'
+import { advanceSlideTimer, currentSlideElapsed, formatDuration } from './presenterTimer'
 
 const props = defineProps<{
   deck: DeckDefinition
@@ -39,27 +40,17 @@ const currentTime = computed(() => new Date(now.value).toLocaleTimeString(locale
   hour12: false,
 }))
 
-const formatDuration = (milliseconds: number) => {
-  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000))
-  const hours = Math.floor(totalSeconds / 3600)
-  const minutes = Math.floor((totalSeconds % 3600) / 60)
-  const seconds = totalSeconds % 60
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return hours > 0
-    ? `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`
-    : `${pad(minutes)}:${pad(seconds)}`
-}
-
 const elapsed = computed(() => formatDuration(now.value - startedAt))
-const slideElapsed = computed(() => formatDuration(
-  (slideElapsedById.value[props.currentSlide.id] ?? 0) + now.value - slideStartedAt,
-))
+const slideElapsed = computed(() => formatDuration(currentSlideElapsed(
+  slideElapsedById.value,
+  props.currentSlide.id,
+  slideStartedAt,
+  now.value,
+)))
 
 watch(() => props.currentSlide.id, (id, previousId) => {
   const timestamp = Date.now()
-  slideElapsedById.value[id] ??= 0
-  slideElapsedById.value[previousId] = (slideElapsedById.value[previousId] ?? 0)
-    + Math.max(0, timestamp - slideStartedAt)
+  slideElapsedById.value = advanceSlideTimer(slideElapsedById.value, previousId, id, slideStartedAt, timestamp)
   slideStartedAt = timestamp
   now.value = timestamp
 })

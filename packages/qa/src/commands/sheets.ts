@@ -26,6 +26,7 @@ export interface SheetsOptions {
   noVisualFallback?: boolean
   root?: string
   configFile?: string
+  viteConfigFile?: string
   baseUrl?: string
   query?: string
   headed?: boolean
@@ -122,6 +123,23 @@ function validateGridNumbers(opts: { columns: number; rows: number; perSheet: nu
   if (!Number.isInteger(thumbWidth) || thumbWidth < 160 || thumbWidth > 1920) return `thumbWidth 必须是 160..1920 的整数，当前为 ${thumbWidth}`
 }
 
+export function validateSheetsOptions(opts: {
+  columns: number
+  rows: number
+  perSheet: number
+  thumbWidth: number
+  format: string
+  quality: number
+}): string | undefined {
+  const gridError = validateGridNumbers(opts)
+  if (gridError) return gridError
+  if (opts.format !== 'jpeg' && opts.format !== 'png') return `format 仅支持 jpeg 或 png：${opts.format}`
+  if (!Number.isFinite(opts.quality) || opts.quality < 1 || opts.quality > 100) {
+    return `quality 必须在 1..100 之间：${opts.quality}`
+  }
+  return undefined
+}
+
 export async function runSheetsCommand(options: SheetsOptions = {}): Promise<CommandResult> {
   const cwd = path.resolve(options.cwd ?? process.cwd())
   const outDir = path.resolve(cwd, options.outDir ?? '.slidecraft-qa')
@@ -136,14 +154,15 @@ export async function runSheetsCommand(options: SheetsOptions = {}): Promise<Com
   const quality = options.quality ?? sheetConfig.quality ?? 82
   const groupByLocale = options.groupByLocale ?? sheetConfig.groupByLocale ?? true
 
+  const optionError = validateSheetsOptions({ columns, rows, perSheet, thumbWidth, format, quality })
   const fromDir = options.fromDir
     ? path.resolve(cwd, options.fromDir)
     : path.join(outDir, 'screenshots', 'visual')
 
   let visualFailed = false
-  let existingPngs = await listPngFiles(fromDir)
-  const shouldRunVisual = Boolean(options.runVisual)
-    || (!options.fromDir && !options.noVisualFallback && existingPngs.length === 0)
+  let existingPngs = optionError ? [] : await listPngFiles(fromDir)
+  const shouldRunVisual = !optionError && (Boolean(options.runVisual)
+    || (!options.fromDir && !options.noVisualFallback && existingPngs.length === 0))
 
   if (shouldRunVisual) {
     const visualResult = await runVisualCommand({
@@ -152,6 +171,7 @@ export async function runSheetsCommand(options: SheetsOptions = {}): Promise<Com
       config,
       root: options.root,
       configFile: options.configFile,
+      viteConfigFile: options.viteConfigFile,
       baseUrl: options.baseUrl,
       query: options.query,
       headed: options.headed,
@@ -182,17 +202,8 @@ export async function runSheetsCommand(options: SheetsOptions = {}): Promise<Com
       },
     },
     async (session) => {
-      const gridError = validateGridNumbers({ columns, rows, perSheet, thumbWidth })
-      if (gridError) {
-        session.reporter.addIssue({ rule: 'sheets-config-invalid', phase: 'sheets', message: gridError })
-        return
-      }
-      if (format !== 'jpeg' && format !== 'png') {
-        session.reporter.addIssue({ rule: 'sheets-config-invalid', phase: 'sheets', message: `format 仅支持 jpeg 或 png：${format}` })
-        return
-      }
-      if (!Number.isFinite(quality) || quality < 1 || quality > 100) {
-        session.reporter.addIssue({ rule: 'sheets-config-invalid', phase: 'sheets', message: `quality 必须在 1..100 之间：${quality}` })
+      if (optionError) {
+        session.reporter.addIssue({ rule: 'sheets-config-invalid', severity: 'error', phase: 'sheets', message: optionError }, { bypassRules: true })
         return
       }
       if (!fsSync.existsSync(fromDir)) {
@@ -201,7 +212,7 @@ export async function runSheetsCommand(options: SheetsOptions = {}): Promise<Com
           phase: 'sheets',
           message: `找不到截图目录：${fromDir}。请先运行 visual、传 --run-visual 生成截图，或用 --from-dir 指定已有 PNG 目录。`,
           file: fromDir,
-        })
+        }, { bypassRules: true })
         return
       }
 
@@ -236,7 +247,7 @@ export async function runSheetsCommand(options: SheetsOptions = {}): Promise<Com
           phase: 'sheets',
           message: `目录 ${fromDir} 中没有匹配的 PNG 截图（可用 --run-visual 先运行 visual 生成截图）。`,
           file: fromDir,
-        })
+        }, { bypassRules: true })
         return
       }
 

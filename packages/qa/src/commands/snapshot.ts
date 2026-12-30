@@ -63,7 +63,7 @@ export async function runSnapshotCommand(options: SnapshotCommandOptions = {}): 
           rule: 'snapshot-entry-ambiguous',
           phase: 'snapshot',
           message: '无法唯一确定课件入口，请用 --entry <path> 或 config.snapshot.entry 指定单个课件入口。',
-        })
+        }, { bypassRules: true })
         return
       }
       const loaded = await loadDeckForSnapshot({
@@ -80,6 +80,7 @@ export async function runSnapshotCommand(options: SnapshotCommandOptions = {}): 
         },
       })
       try {
+        if (session.signal.aborted) return
         const effectiveAllow = [...new Set([
           ...(loaded.deck ? (config.snapshot?.allowChanges ?? []) : []),
           ...(options.allowChanges ?? []),
@@ -90,7 +91,9 @@ export async function runSnapshotCommand(options: SnapshotCommandOptions = {}): 
           cwd,
           allowChanges: effectiveAllow,
         })
+        if (session.signal.aborted) return
         await fs.mkdir(path.dirname(snapshotFile), { recursive: true })
+        if (session.signal.aborted) return
         await fs.writeFile(snapshotFile, JSON.stringify(snapshot, null, 2) + '\n', 'utf8')
         session.reporter.locales = snapshot.deck.locales ?? [snapshot.deck.defaultLocale]
         session.reporter.setMeta({
@@ -143,7 +146,7 @@ export async function runVerifySnapshotCommand(options: SnapshotCommandOptions =
           phase: 'snapshot',
           message: `快照文件不存在：${snapshotFile}（请先显式运行 slidecraft-qa snapshot 创建基线快照）。`,
           file: snapshotFile,
-        })
+        }, { bypassRules: true })
         return
       }
       if (!entry) {
@@ -151,7 +154,7 @@ export async function runVerifySnapshotCommand(options: SnapshotCommandOptions =
           rule: 'snapshot-entry-ambiguous',
           phase: 'snapshot',
           message: '无法唯一确定课件入口，请用 --entry <path> 或 config.snapshot.entry 指定单个课件入口。',
-        })
+        }, { bypassRules: true })
         return
       }
 
@@ -165,7 +168,7 @@ export async function runVerifySnapshotCommand(options: SnapshotCommandOptions =
           phase: 'snapshot',
           message: `快照文件无法读取或格式无效：${error instanceof Error ? error.message : String(error)}`,
           file: snapshotFile,
-        })
+        }, { bypassRules: true })
         return
       }
 

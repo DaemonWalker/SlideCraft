@@ -42,6 +42,7 @@ visual / smoke / probes 参数：
   --edge-path <path>      Edge 可执行文件路径（也可用环境变量 SLIDECRAFT_EDGE_PATH）
   --headed                使用有头浏览器（默认 headless）
   --query <string>        附加到页面 URL 的查询参数（例如 "?deck=blueprint"）
+  --settle-timeout <ms>   页面 settle 预算（毫秒，需 > 0；visual/smoke/offline/probes 生效）
   visual 专属：
   --slides <list>         只检查指定页码（如 1,3-5）
   --locales <list>        只检查指定语言（如 zh-CN,en）
@@ -108,6 +109,52 @@ interface ParsedArgs {
   configPath?: string
   htmlPath?: string
   settleTimeoutMs?: number
+  flags: Set<string>
+}
+
+const COMMON_FLAGS = ['--out-dir', '--config']
+
+const COMMAND_ALLOWED_FLAGS: Record<string, ReadonlySet<string>> = {
+  content: new Set([...COMMON_FLAGS, '--entry']),
+  visual: new Set([
+    ...COMMON_FLAGS, '--root', '--vite-config', '--base-url', '--edge-path', '--headed', '--query',
+    '--slides', '--locales', '--no-reduced-motion', '--reduced-motion',
+    '--typography', '--no-typography', '--probes', '--no-probes',
+    '--update-baseline', '--baseline-file', '--tolerance', '--settle-timeout',
+  ]),
+  smoke: new Set([
+    ...COMMON_FLAGS, '--root', '--vite-config', '--base-url', '--edge-path', '--headed', '--query', '--settle-timeout',
+  ]),
+  offline: new Set([
+    ...COMMON_FLAGS, '--html', '--query', '--headed', '--edge-path', '--slides', '--locales', '--settle-timeout',
+  ]),
+  sheets: new Set([
+    ...COMMON_FLAGS, '--from-dir', '--columns', '--rows', '--per-sheet', '--thumb-width', '--format', '--quality',
+    '--slides', '--locales', '--locale-group', '--no-locale-group', '--run-visual', '--no-visual-fallback',
+    '--root', '--vite-config', '--base-url', '--query', '--headed', '--edge-path',
+  ]),
+  probes: new Set([
+    ...COMMON_FLAGS, '--root', '--vite-config', '--base-url', '--query', '--headed', '--edge-path',
+    '--slides', '--locales', '--update-baseline', '--baseline-file', '--tolerance', '--settle-timeout',
+  ]),
+  snapshot: new Set([...COMMON_FLAGS, '--entry', '--file', '--allow', '--update']),
+  'verify-snapshot': new Set([...COMMON_FLAGS, '--entry', '--file', '--allow']),
+}
+
+export function validateSlidesListSyntax(value: string): string | undefined {
+  if (typeof value !== 'string' || !value.trim()) return '--slides 不能为空。'
+  const parts = value.split(',')
+  for (const rawPart of parts) {
+    const part = rawPart.trim()
+    const match = part.match(/^(\d+)(?:-(\d+))?$/)
+    if (!match) return `--slides 格式非法（无效段 "${rawPart}"，应为正整数或 A-B 闭区间）：${value}`
+    const start = Number(match[1])
+    const end = match[2] !== undefined ? Number(match[2]) : start
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || end < start) {
+      return `--slides 页码或区间非法（需正整数且起始页 <= 结束页）："${part}"`
+    }
+  }
+  return undefined
 }
 
 function parseNumberFlag(flag: string, value: string): number {
@@ -117,7 +164,7 @@ function parseNumberFlag(flag: string, value: string): number {
 }
 
 function parseArgs(argv: string[]): ParsedArgs {
-  const result: ParsedArgs = { entry: [], allow: [] }
+  const result: ParsedArgs = { entry: [], allow: [], flags: new Set() }
   const commands = new Set(['content', 'visual', 'smoke', 'offline', 'sheets', 'probes', 'snapshot', 'verify-snapshot'])
   const booleanFlags = new Set([
     '--headed', '--no-reduced-motion', '--reduced-motion',
@@ -146,6 +193,7 @@ function parseArgs(argv: string[]): ParsedArgs {
       continue
     }
     if (booleanFlags.has(arg)) {
+      result.flags.add(arg)
       switch (arg) {
         case '--headed': result.headed = true; break
         case '--no-reduced-motion': result.reducedMotion = false; break
@@ -169,6 +217,7 @@ function parseArgs(argv: string[]): ParsedArgs {
       const inline = eq >= 0 ? arg.slice(eq + 1) : undefined
       const { value, next } = takeValue(flag, inline, i)
       i = next
+      result.flags.add(flag)
       switch (flag) {
         case '--entry': result.entry.push(value); break
         case '--root': result.root = value; break
@@ -235,6 +284,45 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<nu
     return 2
   }
 
+  const allowedFlags = COMMAND_ALLOWED_FLAGS[parsed.command]
+  if (allowedFlags) {
+    for (const flag of parsed.flags) {
+      if (!allowedFlags.has(flag)) {
+        console.error(`[slidecraft-qa] 参数错误：命令 ${parsed.command} 不支持参数 ${flag}。`)
+        return 2
+      }
+    }
+  }
+
+  const slidesError = parsed.slides !== undefined ? validateSlidesListSyntax(parsed.slides) : undefined
+  if (slidesError) {
+    console.error(`[slidecraft-qa] 参数错误：${slidesError}`)
+    return 2
+  }
+
+  for (const [label, value] of [['--columns', parsed.columns], ['--rows', parsed.rows], ['--per-sheet', parsed.perSheet]] as const) {
+    if (value !== undefined && (!Number.isInteger(value) || value < 1)) {
+      console.error(`[slidecraft-qa] 参数错误：${label} 必须是正整数，收到：${value}`)
+      return 2
+    }
+  }
+  if (parsed.thumbWidth !== undefined && (!Number.isInteger(parsed.thumbWidth) || parsed.thumbWidth < 160 || parsed.thumbWidth > 1920)) {
+    console.error(`[slidecraft-qa] 参数错误：--thumb-width 必须是 160..1920 的整数，收到：${parsed.thumbWidth}`)
+    return 2
+  }
+  if (parsed.quality !== undefined && (!Number.isFinite(parsed.quality) || parsed.quality < 1 || parsed.quality > 100)) {
+    console.error(`[slidecraft-qa] 参数错误：--quality 必须在 1..100 之间，收到：${parsed.quality}`)
+    return 2
+  }
+  if (parsed.tolerancePx !== undefined && (!Number.isFinite(parsed.tolerancePx) || parsed.tolerancePx < 0)) {
+    console.error(`[slidecraft-qa] 参数错误：--tolerance 必须是非负有限数字，收到：${parsed.tolerancePx}`)
+    return 2
+  }
+  if (parsed.settleTimeoutMs !== undefined && (!Number.isFinite(parsed.settleTimeoutMs) || parsed.settleTimeoutMs <= 0)) {
+    console.error(`[slidecraft-qa] 参数错误：--settle-timeout 必须是 > 0 的有限数字，收到：${parsed.settleTimeoutMs}`)
+    return 2
+  }
+
   const cwd = process.cwd()
   let config: QaConfig = {}
   try {
@@ -255,7 +343,7 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<nu
         outDir: parsed.outDir,
         config,
         root: parsed.root,
-        configFile: parsed.viteConfig,
+        viteConfigFile: parsed.viteConfig,
         baseUrl: parsed.baseUrl,
         query: parsed.query,
         headed: parsed.headed,
@@ -278,11 +366,12 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<nu
         outDir: parsed.outDir,
         config,
         root: parsed.root,
-        configFile: parsed.viteConfig,
+        viteConfigFile: parsed.viteConfig,
         baseUrl: parsed.baseUrl,
         query: parsed.query,
         headed: parsed.headed,
         edgePath: parsed.edgePath,
+        settleTimeoutMs: parsed.settleTimeoutMs,
       })
       return result.exitCode
     }
@@ -319,7 +408,7 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<nu
         runVisual: parsed.runVisual,
         noVisualFallback: parsed.noVisualFallback,
         root: parsed.root,
-        configFile: parsed.viteConfig,
+        viteConfigFile: parsed.viteConfig,
         baseUrl: parsed.baseUrl,
         query: parsed.query,
         headed: parsed.headed,
@@ -333,7 +422,7 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<nu
         outDir: parsed.outDir,
         config,
         root: parsed.root,
-        configFile: parsed.viteConfig,
+        viteConfigFile: parsed.viteConfig,
         baseUrl: parsed.baseUrl,
         query: parsed.query,
         headed: parsed.headed,

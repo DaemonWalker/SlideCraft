@@ -16,22 +16,36 @@ export interface SettleResult {
 
 export function settleInBrowser(opts: { timeoutMs: number; scopeSelector: string }) {
   const start = performance.now()
-  const budgetMs = Math.max(500, opts.timeoutMs || 3000)
+  const budgetMs = opts.timeoutMs ?? 3000
+  const deadline = start + budgetMs
+  const remainingBudget = () => Math.max(0, deadline - performance.now())
   const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-  const withTimeout = <T>(promise: Promise<T> | PromiseLike<T>, ms: number): Promise<string> =>
-    Promise.race([
-      Promise.resolve(promise).then(() => 'done', () => 'rejected'),
-      new Promise<string>((resolve) => setTimeout(() => resolve('timeout'), Math.max(1, ms))),
-    ])
+  const withTimeout = <T>(promise: Promise<T> | PromiseLike<T>, ms: number): Promise<'done' | 'rejected' | 'timeout'> => {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve('timeout'), Math.max(0, ms))
+      Promise.resolve(promise).then(
+        () => { clearTimeout(timer); resolve('done') },
+        () => { clearTimeout(timer); resolve('rejected') },
+      )
+    })
+  }
 
   return (async (): Promise<SettleResult> => {
-    await nextFrame()
-    await nextFrame()
+    let budgetExhausted = false
+    if (remainingBudget() > 0) await nextFrame()
+    if (remainingBudget() > 0) await nextFrame()
 
     let fontsTimedOut = false
     const fontFaceSet = (document as Document).fonts
     if (fontFaceSet && fontFaceSet.ready) {
-      fontsTimedOut = (await withTimeout(fontFaceSet.ready, 1000)) === 'timeout'
+      const fontBudget = Math.min(1000, remainingBudget())
+      if (fontBudget <= 0) {
+        fontsTimedOut = true
+        budgetExhausted = true
+      } else {
+        fontsTimedOut = (await withTimeout(fontFaceSet.ready, fontBudget)) === 'timeout'
+        if (fontsTimedOut && remainingBudget() <= 0) budgetExhausted = true
+      }
     }
 
     const root = document.querySelector(opts.scopeSelector) ?? document
@@ -39,8 +53,14 @@ export function settleInBrowser(opts: { timeoutMs: number; scopeSelector: string
     const failedImages: string[] = []
     await Promise.all(imgs.map(async (img) => {
       if (img.complete && img.naturalWidth > 0) return
+      const imageBudget = Math.min(1200, remainingBudget())
+      if (imageBudget <= 0) {
+        budgetExhausted = true
+        if (!failedImages.includes(img.currentSrc || img.src)) failedImages.push(img.currentSrc || img.src)
+        return
+      }
       if (typeof img.decode === 'function') {
-        const result = await withTimeout(img.decode(), 1200)
+        const result = await withTimeout(img.decode(), imageBudget)
         if (result !== 'done' && !(img.complete && img.naturalWidth > 0)) {
           failedImages.push(img.currentSrc || img.src)
         }
@@ -48,7 +68,7 @@ export function settleInBrowser(opts: { timeoutMs: number; scopeSelector: string
         const result = await withTimeout(new Promise<void>((resolve) => {
           img.addEventListener('load', () => resolve(), { once: true })
           img.addEventListener('error', () => resolve(), { once: true })
-        }), 1200)
+        }), imageBudget)
         if (result !== 'done' || !(img.complete && img.naturalWidth > 0)) {
           failedImages.push(img.currentSrc || img.src)
         }
@@ -77,19 +97,28 @@ export function settleInBrowser(opts: { timeoutMs: number; scopeSelector: string
       }
       if (finite.length > 0) {
         await Promise.all(finite.map(async (anim) => {
-          const result = await withTimeout(anim.finished.catch(() => undefined), 1000)
+          const animBudget = Math.min(1000, remainingBudget())
+          if (animBudget <= 0) {
+            timedOutAnimations += 1
+            budgetExhausted = true
+            return
+          }
+          const result = await withTimeout(anim.finished.catch(() => undefined), animBudget)
           if (result === 'timeout') timedOutAnimations += 1
         }))
       }
     }
 
-    await nextFrame()
-    await nextFrame()
+    if (remainingBudget() > 0) {
+      await nextFrame()
+      await nextFrame()
+    }
 
-    const durationMs = Math.round((performance.now() - start) * 100) / 100
+    const elapsed = performance.now() - start
+    const durationMs = Math.round(elapsed * 100) / 100
     return {
       durationMs,
-      timedOut: durationMs > budgetMs + 500,
+      timedOut: budgetExhausted || elapsed - budgetMs > Math.min(50, budgetMs * 0.2),
       fontsTimedOut,
       failedImages: [...new Set(failedImages)],
       timedOutAnimations,

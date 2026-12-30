@@ -1,7 +1,7 @@
 import path from 'node:path'
 import type { Browser, BrowserContext } from 'playwright-core'
-import { launchEdge, probeBaseUrl } from './browser.ts'
-import { startQaServer, type QaServerHandle } from './server.ts'
+import { launchEdge, probeBaseUrl, QaSetupError } from './browser.ts'
+import { resolveViteConfigFile, startQaServer, type QaServerHandle } from './server.ts'
 import { QaReporter } from './reporter.ts'
 import type { CommandResult, QaConfig } from './types.ts'
 
@@ -40,27 +40,84 @@ export async function runSession(
     outDir: opts.outDir,
     args: opts.args,
     options: opts.options,
-    locales: opts.locales,
+    locales: Array.isArray(opts.locales) ? opts.locales : [],
     config: opts.config,
   })
   const abortController = new AbortController()
   let serverHandle: QaServerHandle | undefined
+  let closingServer: QaServerHandle | undefined
   let browser: Browser | undefined
+  let closingBrowser: Browser | undefined
   let browserClosePromise: Promise<void> | null = null
   let serverClosePromise: Promise<void> | null = null
+  const contextClosePromises = new Map<BrowserContext, Promise<void>>()
   const contexts: BrowserContext[] = []
   let cleanupChain: Promise<void> = Promise.resolve()
   let fallbackTimer: ReturnType<typeof setTimeout> | undefined
+  let cleanupFailureReported = false
 
   const runCleanup = async () => {
-    if (browser && !browserClosePromise) {
-      browserClosePromise = browser.close().catch(() => undefined)
+    const firstWave: Array<Promise<unknown>> = []
+    const waveContexts = contexts.slice()
+    for (const context of waveContexts) {
+      let closePromise = contextClosePromises.get(context)
+      if (!closePromise) {
+        closePromise = Promise.resolve().then(() => context.close())
+        contextClosePromises.set(context, closePromise)
+      }
+      firstWave.push(closePromise)
     }
-    if (serverHandle && !serverClosePromise) {
-      serverClosePromise = serverHandle.close().catch(() => undefined)
+    if (serverHandle && serverHandle !== closingServer) {
+      closingServer = serverHandle
+      const targetServer = serverHandle
+      serverClosePromise = Promise.resolve().then(() => targetServer.close())
     }
-    await Promise.all([browserClosePromise ?? Promise.resolve(), serverClosePromise ?? Promise.resolve()])
-    session.cleanupDone = true
+    if (serverClosePromise) firstWave.push(serverClosePromise)
+
+    const firstResults = await Promise.allSettled(firstWave)
+
+    if (browser && browser !== closingBrowser) {
+      closingBrowser = browser
+      const targetBrowser = browser
+      browserClosePromise = Promise.resolve().then(() => targetBrowser.close())
+    }
+    const browserResults = browserClosePromise
+      ? await Promise.allSettled([browserClosePromise])
+      : []
+
+    const results = [...firstResults, ...browserResults]
+    waveContexts.forEach((context, index) => {
+      if (firstResults[index]?.status === 'rejected') contextClosePromises.delete(context)
+    })
+    if (browserClosePromise && browserResults[0]?.status === 'rejected') {
+      browserClosePromise = null
+      closingBrowser = undefined
+    }
+    if (serverClosePromise && firstWave.includes(serverClosePromise)) {
+      const serverIdx = firstWave.indexOf(serverClosePromise)
+      if (firstResults[serverIdx]?.status === 'rejected') {
+        serverClosePromise = null
+        closingServer = undefined
+      }
+    }
+    const failures = results.filter((r): r is PromiseRejectedResult => r.status === 'rejected')
+    if (failures.length > 0) {
+      session.cleanupDone = false
+      const reasons = failures.map((f) => (f.reason instanceof Error ? f.reason.message : String(f.reason)))
+      console.error(`[slidecraft-qa] 资源清理未全部成功：${reasons.join('; ')}`)
+      if (!cleanupFailureReported) {
+        cleanupFailureReported = true
+        reporter.addIssue({
+          rule: 'cleanup-failed',
+          severity: 'error',
+          phase: opts.command,
+          message: `部分资源关闭失败（${failures.length} 项）：${reasons.join('; ')}`,
+          details: { reasons },
+        }, { bypassRules: true })
+      }
+    } else {
+      session.cleanupDone = true
+    }
   }
 
   const session: SessionContext = {
@@ -108,21 +165,37 @@ export async function runSession(
   process.on('SIGINT', onSigInt)
   process.on('SIGTERM', onSigTerm)
 
+  let interruptedIssueAdded = false
+  const noteInterrupted = () => {
+    reporter.markInterrupted()
+    if (interruptedIssueAdded) return
+    interruptedIssueAdded = true
+    reporter.addIssue({
+      severity: 'info',
+      rule: 'interrupted',
+      phase: opts.command,
+      message: `检查被信号 ${session.interruptedSignal ?? 'SIGINT'} 中断，资源已清理。`,
+    }, { bypassRules: true })
+  }
+
   try {
     await body(session)
+    if (session.signal.aborted) noteInterrupted()
   } catch (error) {
     if (session.signal.aborted) {
-      reporter.addIssue({
-        severity: 'info',
-        rule: 'interrupted',
-        phase: opts.command,
-        message: `检查被信号 ${session.interruptedSignal ?? 'SIGINT'} 中断，资源已清理。`,
-      })
-    } else {
-      const code = (error as { code?: string } | undefined)?.code
+      noteInterrupted()
+    } else if (error instanceof QaSetupError) {
       reporter.addIssue({
         severity: 'error',
-        rule: typeof code === 'string' && code.startsWith('browser') ? code : typeof code === 'string' && code.startsWith('base-url') ? code : 'qa-exception',
+        rule: error.code,
+        phase: opts.command,
+        message: error.message,
+        details: error.stack ? { stack: error.stack.slice(0, 2000) } : undefined,
+      }, { bypassRules: true })
+    } else {
+      reporter.addIssue({
+        severity: 'error',
+        rule: 'qa-exception',
         phase: opts.command,
         message: error instanceof Error ? error.message : String(error),
         details: error instanceof Error && error.stack ? { stack: error.stack.slice(0, 2000) } : undefined,
@@ -134,9 +207,10 @@ export async function runSession(
     } catch (error) {
       reporter.addIssue({
         rule: 'cleanup-failed',
+        severity: 'error',
         phase: opts.command,
         message: `资源清理异常：${error instanceof Error ? error.message : String(error)}`,
-      })
+      }, { bypassRules: true })
     }
     if (fallbackTimer) clearTimeout(fallbackTimer)
     if (onSigInt) process.removeListener('SIGINT', onSigInt)
@@ -150,10 +224,10 @@ export async function runSession(
   }
 
   reporter.setMeta({ details: { ...(reporter.meta.details ?? {}), cleanupDone: session.cleanupDone } })
-  const reportPath = await reporter.write()
-  reporter.printSummary(reportPath)
-
   const report = reporter.buildReport()
+  const reportPath = await reporter.write(report)
+  reporter.printSummary(reportPath, report)
+
   const exitCode = session.interruptedSignal
     ? (session.interruptedSignal === 'SIGINT' ? 130 : 143)
     : report.ok ? 0 : 1
@@ -167,6 +241,7 @@ export async function runSession(
 export interface TargetSessionOptions {
   root?: string
   configFile?: string
+  viteConfigFile?: string
   baseUrl?: string
   headed?: boolean
   edgePath?: string
@@ -192,7 +267,7 @@ export async function prepareHttpTarget(
     const handle = await startQaServer({
       cwd: session.cwd,
       root: options.root,
-      configFile: options.configFile,
+      configFile: resolveViteConfigFile(options, session.cwd),
     })
     session.setServer(handle)
     if (session.signal.aborted) {

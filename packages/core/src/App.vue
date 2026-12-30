@@ -17,6 +17,8 @@ import AudienceView from './core/AudienceView.vue'
 import PresenterView from './core/PresenterView.vue'
 import LanguagePicker from './components/LanguagePicker.vue'
 import { useDeck } from './core/useDeck'
+import { useDeckShortcuts } from './core/useDeckShortcuts'
+import { useSwipeNavigation } from './core/useSwipeNavigation'
 import {
   PresenterStartError,
   buildPresenterUrl,
@@ -47,6 +49,10 @@ const {
   slideNotes,
 } = useDeckContent(props.deck)
 
+const initialPresenterSession = getInitialPresenterSession()
+const role = ref<AppRole>(initialPresenterSession ? 'presenter' : 'normal')
+const sessionId = ref<string | null>(initialPresenterSession || null)
+
 const {
   currentIndex,
   currentSlide,
@@ -60,11 +66,8 @@ const {
 } = useDeck(props.deck, {
   getDeckTitle: () => deckT('title'),
   getSlideTitle: slideTitle,
+  canSyncFromHash: () => role.value !== 'audience',
 })
-
-const initialPresenterSession = getInitialPresenterSession()
-const role = ref<AppRole>(initialPresenterSession ? 'presenter' : 'normal')
-const sessionId = ref<string | null>(initialPresenterSession)
 const presenterAvailable = canUsePresenter()
 const presenterStarting = ref(false)
 const audienceConnected = ref(false)
@@ -77,7 +80,6 @@ const deckLocales = computed(() => (
 const dialog = ref<HTMLDialogElement>()
 const isFullscreen = ref(false)
 const toastMessage = ref('')
-const touchStart = ref<{ x: number; y: number } | null>(null)
 let presenterChannel: BroadcastChannel | undefined
 let presenterWindow: Window | null = null
 let connectionTimer: ReturnType<typeof setTimeout> | undefined
@@ -366,82 +368,21 @@ const toggleFullscreen = async () => {
   }
 }
 
-const onKeydown = (event: KeyboardEvent) => {
-  if (role.value === 'audience') return
-
-  const target = event.target
-  const isTyping = target instanceof HTMLElement
-    && (['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable)
-  if (isTyping) return
-
-  if (!overlay.value && target instanceof HTMLElement && target.closest('dialog[open]')) return
-
-  if (overlay.value) {
-    if (event.key.toLowerCase() === 'n' && overlay.value === 'notes') closeOverlay()
-    return
-  }
-
-  if (event.key === ' ' && target instanceof HTMLElement && target.closest('button')) return
-  if (
-    role.value === 'presenter'
-    && !['ArrowRight', 'PageDown', ' ', 'ArrowLeft', 'PageUp', 'Home', 'End'].includes(event.key)
-  ) return
-
-  switch (event.key) {
-    case 'ArrowRight':
-    case 'PageDown':
-    case ' ':
-      event.preventDefault()
-      next()
-      break
-    case 'ArrowLeft':
-    case 'PageUp':
-      event.preventDefault()
-      previous()
-      break
-    case 'Home':
-      event.preventDefault()
-      goTo(0)
-      break
-    case 'End':
-      event.preventDefault()
-      goTo(props.deck.slides.length - 1)
-      break
-    case 'F':
-    case 'f':
-      event.preventDefault()
+useDeckShortcuts(
+  () => ({ role: role.value, overlay: overlay.value, slideCount: props.deck.slides.length }),
+  {
+    next,
+    previous,
+    goTo,
+    openOverlay,
+    closeOverlay,
+    fullscreen: () => {
       void toggleFullscreen()
-      break
-    case 'N':
-    case 'n':
-      event.preventDefault()
-      openOverlay('notes')
-      break
-    case 'O':
-    case 'o':
-      event.preventDefault()
-      openOverlay('overview')
-      break
-    case '?':
-      event.preventDefault()
-      openOverlay('help')
-      break
-  }
-}
+    },
+  },
+)
 
-const onTouchStart = (event: TouchEvent) => {
-  if (event.touches.length !== 1) return
-  touchStart.value = { x: event.touches[0].clientX, y: event.touches[0].clientY }
-}
-const onTouchEnd = (event: TouchEvent) => {
-  if (!touchStart.value || !event.changedTouches.length) return
-  const deltaX = event.changedTouches[0].clientX - touchStart.value.x
-  const deltaY = event.changedTouches[0].clientY - touchStart.value.y
-  touchStart.value = null
-  if (Math.abs(deltaX) > 60 && Math.abs(deltaX) > Math.abs(deltaY) * 1.3) {
-    deltaX < 0 ? next() : previous()
-  }
-}
+const { onTouchStart, onTouchEnd, onTouchCancel } = useSwipeNavigation({ next, previous })
 
 const jumpFromOverview = (index: number) => {
   goTo(index)
@@ -456,7 +397,6 @@ const onBeforeUnload = () => {
 }
 
 onMounted(() => {
-  document.addEventListener('keydown', onKeydown)
   document.addEventListener('fullscreenchange', syncFullscreen)
   window.addEventListener('beforeunload', onBeforeUnload)
 
@@ -475,7 +415,6 @@ onUnmounted(() => {
   clearTimeout(toastTimer)
   closePresenterSession()
   presenterWindow = null
-  document.removeEventListener('keydown', onKeydown)
   document.removeEventListener('fullscreenchange', syncFullscreen)
   window.removeEventListener('beforeunload', onBeforeUnload)
 })
@@ -551,6 +490,7 @@ onUnmounted(() => {
       :aria-label="t('app.stageLabel')"
       @touchstart.passive="onTouchStart"
       @touchend.passive="onTouchEnd"
+      @touchcancel.passive="onTouchCancel"
     >
       <SlideViewport :theme="deck.theme">
         <DeckSlide :deck="deck" :slide="currentSlide" />

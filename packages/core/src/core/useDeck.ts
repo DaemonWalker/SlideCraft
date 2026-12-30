@@ -1,31 +1,32 @@
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, toValue } from 'vue'
+import type { MaybeRefOrGetter } from 'vue'
 import type { DeckDefinition, SlideDefinition } from './types'
+import { clampSlideIndex, computeProgress, formatSlideHash, parseSlideHash } from './deckNavigation.ts'
 
 interface UseDeckOptions {
   getDeckTitle?: () => string
   getSlideTitle?: (slide: SlideDefinition) => string
+  canSyncFromHash?: () => boolean
 }
 
-export function useDeck(deck: DeckDefinition, options: UseDeckOptions = {}) {
-  const clamp = (index: number) => Math.min(Math.max(index, 0), deck.slides.length - 1)
-  const indexFromHash = () => {
-    const match = window.location.hash.match(/^#\/(\d+)$/)
-    return match ? clamp(Number(match[1]) - 1) : 0
-  }
+export function useDeck(deck: MaybeRefOrGetter<DeckDefinition>, options: UseDeckOptions = {}) {
+  const slideCount = computed(() => toValue(deck).slides.length)
+  const clamp = (index: number) => clampSlideIndex(index, slideCount.value)
+  const indexFromHash = () => parseSlideHash(window.location.hash, slideCount.value) ?? 0
 
   const currentIndex = ref(indexFromHash())
-  const currentSlide = computed(() => deck.slides[currentIndex.value])
-  const progress = computed(() => ((currentIndex.value + 1) / deck.slides.length) * 100)
+  const currentSlide = computed(() => toValue(deck).slides[currentIndex.value])
+  const progress = computed(() => computeProgress(currentIndex.value, slideCount.value))
   const canGoPrevious = computed(() => currentIndex.value > 0)
-  const canGoNext = computed(() => currentIndex.value < deck.slides.length - 1)
+  const canGoNext = computed(() => currentIndex.value < slideCount.value - 1)
 
   const updateLocation = () => {
-    const hash = `#/${currentIndex.value + 1}`
+    const hash = formatSlideHash(currentIndex.value)
     if (window.location.hash !== hash) {
       window.history.replaceState(null, '', hash)
     }
     const deckTitle = options.getDeckTitle?.() ?? ''
-    const slideTitle = options.getSlideTitle?.(currentSlide.value) ?? ''
+    const slideTitle = currentSlide.value ? options.getSlideTitle?.(currentSlide.value) ?? '' : ''
     document.title = `${String(currentIndex.value + 1).padStart(2, '0')}｜${slideTitle}｜${deckTitle}`
   }
 
@@ -36,6 +37,10 @@ export function useDeck(deck: DeckDefinition, options: UseDeckOptions = {}) {
   const next = () => goTo(currentIndex.value + 1)
   const previous = () => goTo(currentIndex.value - 1)
   const onHashChange = () => {
+    if (options.canSyncFromHash && !options.canSyncFromHash()) {
+      updateLocation()
+      return
+    }
     currentIndex.value = indexFromHash()
     updateLocation()
   }

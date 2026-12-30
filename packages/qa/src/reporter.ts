@@ -40,6 +40,7 @@ export class QaReporter {
   locales: string[]
   meta: Pick<QaReport, 'baseUrl' | 'serverUrl' | 'serverPort' | 'htmlPath' | 'details'> & Record<string, unknown>
   private writePromise: Promise<string> | null = null
+  private interrupted = false
 
   constructor(opts: ReporterOptions) {
     this.command = opts.command
@@ -66,8 +67,11 @@ export class QaReporter {
     return fallback
   }
 
-  addIssue(input: IssueInput): QaIssue | null {
-    const severity = this.resolveSeverity(input.rule, input.severity ?? 'error')
+  // bypassRules 用于配置错误、前置失败、清理失败与中断等不可被 rules.off 屏蔽的诊断；此时保留 input.severity（默认 error）。
+  addIssue(input: IssueInput, options?: { bypassRules?: boolean }): QaIssue | null {
+    const severity = options?.bypassRules
+      ? (input.severity ?? 'error')
+      : this.resolveSeverity(input.rule, input.severity ?? 'error')
     if (!severity) return null
     const pageId = input.pageId ?? input.slideId
     const slideId = input.slideId ?? input.pageId
@@ -97,13 +101,17 @@ export class QaReporter {
     this.pages.push(page)
   }
 
+  markInterrupted() {
+    this.interrupted = true
+  }
+
   buildReport(): QaReport {
     const finishedAtMs = Date.now()
     const errors = this.issues.filter((i) => i.severity === 'error').length
     const warnings = this.issues.filter((i) => i.severity === 'warning').length
     const infos = this.issues.filter((i) => i.severity === 'info').length
     return {
-      ok: errors === 0,
+      ok: errors === 0 && !this.interrupted,
       command: this.command,
       startedAt: new Date(this.startedAtMs).toISOString(),
       finishedAt: new Date(finishedAtMs).toISOString(),
@@ -124,13 +132,13 @@ export class QaReporter {
     }
   }
 
-  async write(): Promise<string> {
+  async write(report?: QaReport): Promise<string> {
     if (this.writePromise) return this.writePromise
     this.writePromise = (async () => {
-      const report = this.buildReport()
+      const reportToWrite = report ?? this.buildReport()
       await fs.mkdir(this.outDir, { recursive: true })
       const reportPath = path.join(this.outDir, 'report.json')
-      const json = JSON.stringify(report, null, 2)
+      const json = JSON.stringify(reportToWrite, null, 2)
       await fs.writeFile(reportPath, json, 'utf8')
       await fs.writeFile(path.join(this.outDir, `${this.command}-report.json`), json, 'utf8').catch(() => undefined)
       return reportPath
@@ -142,15 +150,15 @@ export class QaReporter {
     }
   }
 
-  printSummary(reportPath: string) {
-    const report = this.buildReport()
-    const status = report.ok ? 'PASS' : 'FAIL'
+  printSummary(reportPath: string, report?: QaReport) {
+    const summaryReport = report ?? this.buildReport()
+    const status = summaryReport.ok ? 'PASS' : 'FAIL'
     const lines = [
-      `[slidecraft-qa] ${status} ${this.command} (${(report.durationMs / 1000).toFixed(1)}s, pages=${report.summary.pagesChecked}, locales=${this.locales.join(',') || '-'})`,
-      `errors=${report.summary.errors} warnings=${report.summary.warnings} infos=${report.summary.infos}`,
+      `[slidecraft-qa] ${status} ${this.command} (${(summaryReport.durationMs / 1000).toFixed(1)}s, pages=${summaryReport.summary.pagesChecked}, locales=${this.locales.join(',') || '-'})`,
+      `errors=${summaryReport.summary.errors} warnings=${summaryReport.summary.warnings} infos=${summaryReport.summary.infos}`,
     ]
-    if (report.serverPort) lines.push(`server=http://127.0.0.1:${report.serverPort} (closed after run)`)
-    const topErrors = report.issues.filter((i) => i.severity === 'error').slice(0, 5)
+    if (summaryReport.serverPort) lines.push(`server=http://127.0.0.1:${summaryReport.serverPort} (closed after run)`)
+    const topErrors = summaryReport.issues.filter((i) => i.severity === 'error').slice(0, 5)
     for (const issue of topErrors) {
       const where = [issue.pageId ?? issue.slideId, issue.locale].filter((v) => v && v !== '-').join('/')
       lines.push(`  [${issue.rule}]${where ? ` (${where})` : ''} ${issue.message.slice(0, 180)}`)
