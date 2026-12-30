@@ -6,6 +6,11 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "typecheck": "vue-tsc --noEmit",
+    "check:content": "slidecraft-qa content",
+    "check": "npm run typecheck && npm run check:content && npm run build:offline",
+    "check:visual": "slidecraft-qa visual",
+    "check:offline": "npm run build:offline && slidecraft-qa offline",
+    "check:smoke": "slidecraft-qa smoke",
     "build": "npm run typecheck && vite build",
     "build:offline": "npm run build"
   },
@@ -14,6 +19,7 @@
     "vue": "^3.5.13"
   },
   "devDependencies": {
+    "@slidecraft/qa": "file:../../packages/qa",
     "@types/node": "^22.20.5",
     "@vitejs/plugin-vue": "^5.2.1",
     "typescript": "~5.7.2",

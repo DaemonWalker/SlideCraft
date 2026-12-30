@@ -1,0 +1,161 @@
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import type { PageCheckResult, QaConfig, QaIssue, QaReport, RuleSetting, Severity } from './types.ts'
+
+export interface ReporterOptions {
+  command: string
+  outDir: string
+  args?: Record<string, unknown>
+  options?: Record<string, unknown>
+  locales?: string[]
+  config?: QaConfig
+}
+
+export interface IssueInput {
+  severity?: Severity
+  rule: string
+  phase: string
+  message: string
+  slideId?: string
+  pageId?: string
+  pageIndex?: number
+  locale?: string
+  screenshot?: string
+  file?: string
+  selector?: string
+  path?: string
+  suggestion?: string
+  details?: Record<string, unknown>
+}
+
+const SEVERITIES: Severity[] = ['error', 'warning', 'info']
+
+export class QaReporter {
+  command: string
+  outDir: string
+  config: QaConfig
+  startedAtMs: number
+  issues: QaIssue[] = []
+  pages: PageCheckResult[] = []
+  locales: string[]
+  meta: Pick<QaReport, 'baseUrl' | 'serverUrl' | 'serverPort' | 'htmlPath' | 'details'> & Record<string, unknown>
+  private writePromise: Promise<string> | null = null
+
+  constructor(opts: ReporterOptions) {
+    this.command = opts.command
+    this.outDir = path.resolve(opts.outDir)
+    this.config = opts.config ?? {}
+    this.startedAtMs = Date.now()
+    this.locales = opts.locales ?? []
+    this.meta = {}
+    this.args = opts.args ?? {}
+    this.options = opts.options ?? {}
+  }
+
+  args: Record<string, unknown>
+  options: Record<string, unknown>
+
+  setMeta(patch: Partial<QaReporter['meta']>) {
+    Object.assign(this.meta, patch)
+  }
+
+  resolveSeverity(rule: string, fallback: Severity): Severity | null {
+    const setting: RuleSetting | undefined = this.config.rules?.[rule]
+    if (setting === 'off') return null
+    if (setting && SEVERITIES.includes(setting as Severity)) return setting as Severity
+    return fallback
+  }
+
+  addIssue(input: IssueInput): QaIssue | null {
+    const severity = this.resolveSeverity(input.rule, input.severity ?? 'error')
+    if (!severity) return null
+    const pageId = input.pageId ?? input.slideId
+    const slideId = input.slideId ?? input.pageId
+    const issue: QaIssue = {
+      severity,
+      rule: input.rule,
+      phase: input.phase,
+      message: input.message,
+      locale: input.locale ?? '-',
+    }
+    if (pageId !== undefined) {
+      issue.pageId = pageId
+      issue.slideId = slideId
+    }
+    if (input.pageIndex !== undefined) issue.pageIndex = input.pageIndex
+    if (input.screenshot) issue.screenshot = input.screenshot
+    if (input.file) issue.file = input.file
+    if (input.selector) issue.selector = input.selector
+    if (input.path) issue.path = input.path
+    if (input.suggestion) issue.suggestion = input.suggestion
+    if (input.details) issue.details = input.details
+    this.issues.push(issue)
+    return issue
+  }
+
+  addPage(page: PageCheckResult) {
+    this.pages.push(page)
+  }
+
+  buildReport(): QaReport {
+    const finishedAtMs = Date.now()
+    const errors = this.issues.filter((i) => i.severity === 'error').length
+    const warnings = this.issues.filter((i) => i.severity === 'warning').length
+    const infos = this.issues.filter((i) => i.severity === 'info').length
+    return {
+      ok: errors === 0,
+      command: this.command,
+      startedAt: new Date(this.startedAtMs).toISOString(),
+      finishedAt: new Date(finishedAtMs).toISOString(),
+      durationMs: finishedAtMs - this.startedAtMs,
+      args: this.args,
+      options: this.options,
+      locales: this.locales,
+      summary: {
+        errors,
+        warnings,
+        infos,
+        pagesChecked: this.pages.filter((p) => p.phase !== 'reduced-motion' && p.phase !== 'typography' && p.phase !== 'sheets').length,
+        checksRun: this.pages.length,
+      },
+      issues: this.issues,
+      pages: this.pages,
+      ...this.meta,
+    }
+  }
+
+  async write(): Promise<string> {
+    if (this.writePromise) return this.writePromise
+    this.writePromise = (async () => {
+      const report = this.buildReport()
+      await fs.mkdir(this.outDir, { recursive: true })
+      const reportPath = path.join(this.outDir, 'report.json')
+      const json = JSON.stringify(report, null, 2)
+      await fs.writeFile(reportPath, json, 'utf8')
+      await fs.writeFile(path.join(this.outDir, `${this.command}-report.json`), json, 'utf8').catch(() => undefined)
+      return reportPath
+    })()
+    try {
+      return await this.writePromise
+    } finally {
+      this.writePromise = null
+    }
+  }
+
+  printSummary(reportPath: string) {
+    const report = this.buildReport()
+    const status = report.ok ? 'PASS' : 'FAIL'
+    const lines = [
+      `[slidecraft-qa] ${status} ${this.command} (${(report.durationMs / 1000).toFixed(1)}s, pages=${report.summary.pagesChecked}, locales=${this.locales.join(',') || '-'})`,
+      `errors=${report.summary.errors} warnings=${report.summary.warnings} infos=${report.summary.infos}`,
+    ]
+    if (report.serverPort) lines.push(`server=http://127.0.0.1:${report.serverPort} (closed after run)`)
+    const topErrors = report.issues.filter((i) => i.severity === 'error').slice(0, 5)
+    for (const issue of topErrors) {
+      const where = [issue.pageId ?? issue.slideId, issue.locale].filter((v) => v && v !== '-').join('/')
+      lines.push(`  [${issue.rule}]${where ? ` (${where})` : ''} ${issue.message.slice(0, 180)}`)
+    }
+    lines.push(`report=${reportPath}`)
+    console.log(lines.join('\n'))
+  }
+}

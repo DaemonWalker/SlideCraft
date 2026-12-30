@@ -1,0 +1,418 @@
+import fs from 'node:fs/promises'
+import fsSync from 'node:fs'
+import path from 'node:path'
+import type { ProbeConfig, ProbeMetricField, ProbeSpacingConfig } from './types.ts'
+import type { QaReporter } from './reporter.ts'
+
+export const DEFAULT_PROBE_FIELDS: ProbeMetricField[] = ['top', 'left', 'width', 'height']
+const ALL_FIELDS: ProbeMetricField[] = ['top', 'bottom', 'left', 'width', 'height', 'right']
+export const DEFAULT_PROBE_TOLERANCE_PX = 2
+export const DEFAULT_BASELINE_FILE = 'qa-baseline.json'
+
+export interface NormalizedSpacing {
+  key: string
+  selector: string
+  axis: 'vertical' | 'horizontal'
+}
+
+export function normalizeProbeSpacings(probe: ProbeConfig): NormalizedSpacing[] {
+  const list: ProbeSpacingConfig[] = probe.spacing
+    ? (Array.isArray(probe.spacing) ? probe.spacing : [probe.spacing])
+    : []
+  const used = new Set<string>()
+  return list.map((item, index) => {
+    const axis = item.axis ?? 'vertical'
+    const baseKey = item.label
+      ? `spacing.${item.label}`
+      : list.length === 1 ? 'spacing' : `spacing.${axis}.${index + 1}`
+    let key = baseKey
+    let n = 2
+    while (used.has(key)) key = `${baseKey}.${n++}`
+    used.add(key)
+    return { key, selector: item.selector, axis }
+  })
+}
+
+export function validateProbesConfig(probes: ProbeConfig[]): string[] {
+  const errors: string[] = []
+  const names = new Set<string>()
+  for (const probe of probes) {
+    if (!probe || typeof probe.name !== 'string' || !probe.name.trim()) {
+      errors.push('每个探针必须提供非空 name。')
+      continue
+    }
+    if (names.has(probe.name)) errors.push(`探针 name 重复：${probe.name}`)
+    names.add(probe.name)
+    if (typeof probe.selector !== 'string' || !probe.selector.trim()) {
+      errors.push(`探针 ${probe.name} 的 selector 必须是非空字符串。`)
+    }
+    if (probe.pages !== undefined && (!Array.isArray(probe.pages) || probe.pages.length === 0)) {
+      errors.push(`探针 ${probe.name} 的 pages 若提供必须是非空数组（页码数字或页面 id）。`)
+    }
+    if (probe.fields !== undefined) {
+      if (!Array.isArray(probe.fields) || probe.fields.length === 0) {
+        errors.push(`探针 ${probe.name} 的 fields 若提供必须是非空数组。`)
+      } else {
+        for (const f of probe.fields) {
+          if (!ALL_FIELDS.includes(f)) errors.push(`探针 ${probe.name} 含不支持的测量字段：${String(f)}`)
+        }
+      }
+    }
+    for (const sp of probe.spacing ? (Array.isArray(probe.spacing) ? probe.spacing : [probe.spacing]) : []) {
+      if (!sp || typeof sp.selector !== 'string' || !sp.selector.trim()) {
+        errors.push(`探针 ${probe.name} 的 spacing.selector 必须是非空字符串。`)
+      }
+      if (sp.axis !== undefined && sp.axis !== 'vertical' && sp.axis !== 'horizontal') {
+        errors.push(`探针 ${probe.name} 的 spacing.axis 只能是 vertical 或 horizontal。`)
+      }
+    }
+  }
+  return errors
+}
+
+export function isProbeApplicableToPage(probe: ProbeConfig, pageIndex: number, slideId: string): boolean {
+  if (!probe.pages) return true
+  return probe.pages.some((item) => String(item) === String(pageIndex) || String(item) === slideId)
+}
+
+export function resolveBaselineFilePath(cwd: string, configBaselineFile?: string, cliBaselineFile?: string): string {
+  return path.resolve(cwd, cliBaselineFile ?? configBaselineFile ?? DEFAULT_BASELINE_FILE)
+}
+
+export interface ProbeMeasurementRecord {
+  probe: string
+  selector: string
+  pageId: string
+  pageIndex: number
+  locale: string
+  screenshot?: string
+  values: Record<string, number>
+  errorKind?: 'selector-not-found' | 'spacing-not-found'
+  missingSelector?: string
+}
+
+export function probeEntryKey(record: Pick<ProbeMeasurementRecord, 'locale' | 'pageIndex' | 'pageId' | 'probe'>): string {
+  return `${record.locale}#${record.pageIndex}:${record.pageId}:${record.probe}`
+}
+
+export interface ProbeBaselineEntry {
+  probe: string
+  selector: string
+  pageId: string
+  pageIndex: number
+  locale: string
+  values: Record<string, number>
+}
+
+export interface ProbeBaselineFile {
+  version: 1
+  updatedAt: string
+  tolerancePx: number
+  entries: Record<string, ProbeBaselineEntry>
+}
+
+export function measureProbeInBrowser(args: {
+  probeName: string
+  selector: string
+  fields: ProbeMetricField[]
+  spacings: NormalizedSpacing[]
+}): { found: boolean; spacingMissing?: string[]; values: Record<string, number> } {
+  const canvas = document.querySelector('[data-slidecraft-canvas]')
+  if (!canvas) return { found: false, values: {} }
+  const el = (() => {
+    try {
+      return canvas.querySelector(args.selector) ?? document.querySelector(args.selector)
+    } catch {
+      return null
+    }
+  })()
+  const cRect = canvas.getBoundingClientRect()
+  const scale = cRect.width / 1920
+  if (!el || !Number.isFinite(scale) || scale <= 0) return { found: false, values: {} }
+
+  const round2 = (value: number) => Math.round(value * 100) / 100
+  const logicalOf = (target: Element) => {
+    const r = target.getBoundingClientRect()
+    return {
+      top: round2((r.top - cRect.top) / scale),
+      left: round2((r.left - cRect.left) / scale),
+      right: round2((r.right - cRect.left) / scale),
+      bottom: round2((r.bottom - cRect.top) / scale),
+      width: round2(r.width / scale),
+      height: round2(r.height / scale),
+    }
+  }
+
+  const targetRect = logicalOf(el)
+  const values: Record<string, number> = {}
+  for (const field of args.fields) values[field] = targetRect[field]
+
+  const spacingMissing: string[] = []
+  for (const sp of args.spacings) {
+    const other = (() => {
+      try {
+        return canvas.querySelector(sp.selector) ?? document.querySelector(sp.selector)
+      } catch {
+        return null
+      }
+    })()
+    if (!other) {
+      spacingMissing.push(sp.selector)
+      continue
+    }
+    const otherRect = logicalOf(other)
+    values[sp.key] = sp.axis === 'vertical'
+      ? round2(targetRect.top - otherRect.bottom)
+      : round2(targetRect.left - otherRect.right)
+  }
+
+  return { found: true, spacingMissing: spacingMissing.length ? spacingMissing : undefined, values }
+}
+
+export interface ProbeEvaluationOptions {
+  reporter: QaReporter
+  cwd: string
+  baselineFile: string
+  tolerancePx: number
+  updateBaseline: boolean
+  measured: ProbeMeasurementRecord[]
+  probeCount: number
+  targetLocales: string[]
+  targetSlideNumbers: number[]
+  partialScope: boolean
+}
+
+const readBaselineFile = async (file: string): Promise<ProbeBaselineFile> => {
+  const raw = await fs.readFile(file, 'utf8')
+  const parsed = JSON.parse(raw) as ProbeBaselineFile
+  if (!parsed || parsed.version !== 1 || !parsed.entries || typeof parsed.entries !== 'object') {
+    throw new Error(`基线 JSON 格式不正确（需要 version: 1 与 entries 对象）：${file}`)
+  }
+  return parsed
+}
+
+const writeBaselineFileAtomic = async (file: string, data: ProbeBaselineFile): Promise<void> => {
+  await fs.mkdir(path.dirname(file), { recursive: true })
+  const tmpFile = path.join(path.dirname(file), `.${path.basename(file)}.${process.pid}.${Date.now()}.tmp`)
+  try {
+    await fs.writeFile(tmpFile, JSON.stringify(data, null, 2) + '\n', 'utf8')
+    await fs.rename(tmpFile, file)
+  } finally {
+    await fs.rm(tmpFile, { force: true }).catch(() => undefined)
+  }
+}
+
+export async function evaluateProbesAndBaseline(options: ProbeEvaluationOptions): Promise<{ mismatchCount: number; baselineUpdated: boolean }> {
+  const { reporter, measured, baselineFile, tolerancePx, updateBaseline } = options
+  const round2 = (n: number) => Math.round(n * 100) / 100
+
+  const recordsToEntries = (records: ProbeMeasurementRecord[]): Record<string, ProbeBaselineEntry> => {
+    const entries: Record<string, ProbeBaselineEntry> = {}
+    for (const record of records) {
+      entries[probeEntryKey(record)] = {
+        probe: record.probe,
+        selector: record.selector,
+        pageId: record.pageId,
+        pageIndex: record.pageIndex,
+        locale: record.locale,
+        values: record.values,
+      }
+    }
+    return entries
+  }
+
+  if (updateBaseline) {
+    for (const record of measured) {
+      if (record.errorKind === 'selector-not-found') {
+        reporter.addIssue({
+          severity: 'error',
+          rule: 'probe-selector-not-found',
+          phase: 'probes',
+          message: `探针 ${record.probe} 找不到目标选择器：${record.missingSelector ?? record.selector}`,
+          selector: record.missingSelector ?? record.selector,
+          pageId: record.pageId,
+          pageIndex: record.pageIndex,
+          locale: record.locale,
+          screenshot: record.screenshot,
+        })
+      } else if (record.errorKind === 'spacing-not-found') {
+        reporter.addIssue({
+          severity: 'error',
+          rule: 'probe-spacing-selector-not-found',
+          phase: 'probes',
+          message: `探针 ${record.probe} 的 spacing 找不到参照选择器：${record.missingSelector ?? '-'}`,
+          selector: record.missingSelector ?? record.selector,
+          pageId: record.pageId,
+          pageIndex: record.pageIndex,
+          locale: record.locale,
+          screenshot: record.screenshot,
+        })
+      }
+    }
+    const failedMeasurement = reporter.issues.some((issue) => issue.phase === 'probes' && issue.severity === 'error')
+    if (failedMeasurement) {
+      reporter.setMeta({
+        details: {
+          ...(reporter.meta.details ?? {}),
+          probes: { baselineFile, updateBaseline: true, baselineUpdated: false, abortedDueToMeasurementError: true },
+        },
+      })
+      return { mismatchCount: 0, baselineUpdated: false }
+    }
+
+    let mergedEntries = recordsToEntries(measured)
+    if (options.partialScope && fsSync.existsSync(baselineFile)) {
+      try {
+        const existing = await readBaselineFile(baselineFile)
+        const kept: Record<string, ProbeBaselineEntry> = {}
+        for (const [key, entry] of Object.entries(existing.entries)) {
+          const inScope = options.targetLocales.includes(entry.locale) && options.targetSlideNumbers.includes(entry.pageIndex)
+          if (!inScope) kept[key] = entry
+        }
+        mergedEntries = { ...kept, ...mergedEntries }
+      } catch {
+        // Existing file unreadable/corrupt: full rewrite with freshly measured values is safe on explicit update.
+      }
+    }
+    const fileData: ProbeBaselineFile = {
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      tolerancePx,
+      entries: mergedEntries,
+    }
+    await writeBaselineFileAtomic(baselineFile, fileData)
+    reporter.setMeta({
+      details: {
+        ...(reporter.meta.details ?? {}),
+        probes: {
+          baselineFile,
+          updateBaseline: true,
+          baselineUpdated: true,
+          entryCount: Object.keys(mergedEntries).length,
+          measuredCount: measured.length,
+          probeCount: options.probeCount,
+        },
+      },
+    })
+    reporter.addIssue({
+      severity: 'info',
+      rule: 'probe-baseline-updated',
+      phase: 'probes',
+      message: `已按显式 --update-baseline 写入探针基线：${baselineFile}（${Object.keys(mergedEntries).length} 条记录）。`,
+      file: baselineFile,
+    })
+    return { mismatchCount: 0, baselineUpdated: true }
+  }
+
+  let baseline: ProbeBaselineFile
+  try {
+    baseline = await readBaselineFile(baselineFile)
+  } catch (error) {
+    reporter.addIssue({
+      severity: 'error',
+      rule: 'probe-baseline-file-missing',
+      phase: 'probes',
+      message: `读取探针基线失败（不会自动改写基线，请先运行 probes --update-baseline 或检查 --baseline-file）：${error instanceof Error ? error.message : String(error)}`,
+      file: baselineFile,
+    })
+    return { mismatchCount: 0, baselineUpdated: false }
+  }
+
+  let mismatchCount = 0
+  for (const record of measured) {
+    if (record.errorKind === 'selector-not-found') {
+      reporter.addIssue({
+        severity: 'error',
+        rule: 'probe-selector-not-found',
+        phase: 'probes',
+        message: `探针 ${record.probe} 找不到目标选择器：${record.missingSelector ?? record.selector}`,
+        selector: record.missingSelector ?? record.selector,
+        pageId: record.pageId,
+        pageIndex: record.pageIndex,
+        locale: record.locale,
+        screenshot: record.screenshot,
+      })
+      mismatchCount += 1
+      continue
+    }
+    if (record.errorKind === 'spacing-not-found') {
+      reporter.addIssue({
+        severity: 'error',
+        rule: 'probe-spacing-selector-not-found',
+        phase: 'probes',
+        message: `探针 ${record.probe} 的 spacing 找不到参照选择器：${record.missingSelector ?? '-'}`,
+        selector: record.missingSelector ?? record.selector,
+        pageId: record.pageId,
+        pageIndex: record.pageIndex,
+        locale: record.locale,
+        screenshot: record.screenshot,
+      })
+      mismatchCount += 1
+      continue
+    }
+
+    const key = probeEntryKey(record)
+    const baseEntry = baseline.entries[key]
+    if (!baseEntry) {
+      reporter.addIssue({
+        severity: 'error',
+        rule: 'probe-baseline-missing-entry',
+        phase: 'probes',
+        message: `探针基线缺少当前测量项：${key}（如为预期新增探针，请显式运行 --update-baseline）。`,
+        pageId: record.pageId,
+        pageIndex: record.pageIndex,
+        locale: record.locale,
+        selector: record.selector,
+        screenshot: record.screenshot,
+      })
+      mismatchCount += 1
+      continue
+    }
+
+    const fields = [...new Set([...Object.keys(record.values), ...Object.keys(baseEntry.values)])]
+    for (const field of fields) {
+      const currentVal = record.values[field]
+      const baselineVal = baseEntry.values[field]
+      const delta = typeof currentVal === 'number' && typeof baselineVal === 'number' ? round2(currentVal - baselineVal) : null
+      if (delta !== null && Math.abs(delta) <= tolerancePx + 1e-9) continue
+      mismatchCount += 1
+      reporter.addIssue({
+        severity: 'error',
+        rule: 'probe-baseline-mismatch',
+        phase: 'probes',
+        message: `探针 ${record.probe} 测量字段 ${field} 超出容差：baseline=${baselineVal ?? '缺失'}，current=${currentVal ?? '缺失'}，delta=${delta ?? 'N/A'}（容差 ±${tolerancePx}px）`,
+        pageId: record.pageId,
+        pageIndex: record.pageIndex,
+        locale: record.locale,
+        selector: record.selector,
+        screenshot: record.screenshot,
+        details: {
+          probe: record.probe,
+          key,
+          field,
+          baseline: typeof baselineVal === 'number' ? baselineVal : null,
+          current: typeof currentVal === 'number' ? currentVal : null,
+          delta,
+          tolerancePx,
+        },
+      })
+    }
+  }
+
+  reporter.setMeta({
+    details: {
+      ...(reporter.meta.details ?? {}),
+      probes: {
+        baselineFile,
+        updateBaseline: false,
+        baselineUpdated: false,
+        tolerancePx,
+        measuredCount: measured.length,
+        comparedCount: measured.filter((r) => !r.errorKind).length,
+        mismatchCount,
+        probeCount: options.probeCount,
+      },
+    },
+  })
+  return { mismatchCount, baselineUpdated: false }
+}

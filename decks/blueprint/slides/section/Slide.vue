@@ -11,7 +11,7 @@ const outline = computed(() => tm<string[]>('outline'))
     <SectionLayout :number="1" :title="t('heading')" :description="t('description')">
       <ol class="section-outline">
         <li v-for="(item, index) in outline" :key="item">
-          <span class="outline-index">{{ String(index + 1).padStart(2, '0') }}</span>
+          <span class="outline-index" data-font-size-exception>{{ String(index + 1).padStart(2, '0') }}</span>
           <span>{{ item }}</span>
         </li>
       </ol>

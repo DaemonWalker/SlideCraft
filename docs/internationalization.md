@@ -85,7 +85,17 @@ const bullets = computed(() => tm<string[]>('bullets'))
 - 框架工具栏、按钮、弹层标题和无障碍标签使用 `useI18n()` 的 `t('app.*')`，回退规则仍是 `当前 locale` → `'zh-CN'`（框架界面始终按三语言维护完整）。页面里如需引用框架按钮文案，也用 `useI18n()` 而不是 `useSlideI18n()`。
 - `useI18n()` 继续返回 `{ locale, locales, t, tm, setLocale }`：`locale` 为当前语言响应式 ref，`locales` 为框架支持语言常量数组，`setLocale(value)` 设置语言。框架的 `t`/`tm` 仍使用 `当前 locale → zh-CN` 回退。
 
-注意：框架界面语言选择器（`LanguagePicker`）始终列出框架支持的三种界面语言（选项带 `data-locale`）。即使课件 `locales` 只声明 `['zh-CN']`，用户仍可切换界面语言；此时框架按钮切到对应界面语言，课件正文和元数据回退到 `defaultLocale`（例如中文）。后续 QA 语言巡检只遍历 `deck.locales ?? [deck.defaultLocale]`。
+注意：框架界面语言选择器（`LanguagePicker`）始终列出框架支持的三种界面语言（选项带 `data-locale`）。即使课件 `locales` 只声明 `['zh-CN']`，用户仍可切换界面语言；此时框架按钮切到对应界面语言，课件正文和元数据回退到 `defaultLocale`（例如中文）。
+
+### QA 语言巡检契约（已由 `@slidecraft/qa` 落地）
+
+- `slidecraft-qa visual` 与 `slidecraft-qa offline` 只遍历课件的 `deck.locales ?? [deck.defaultLocale]`（运行时不引入 Bridge：从 `.app-shell[data-locales]` 读取；也可被 `slidecraft.qa.config.ts` 的 `locales` 或 CLI `--locales` 覆盖）。**不会因为只启用 `zh-CN`、缺 `ja`/`en` 或固定文案在不同语言下不变而报错。**
+- 每个巡检语言使用干净的浏览器 `Context`，通过初始化脚本预置 `localStorage['slidecraft-locale']`（包 `try/catch`）并在打开后核对 `document.documentElement.lang`；若受限环境存储不可用导致不一致，则回退用真实 `LanguagePicker` UI（`data-locale` 定位）切换，并等待 `<html lang>` 更新后共享 `settlePage()` 再检查。
+- 非基础语言缺 `bullets`/`subtitle`/`notes` 等可选字段时按当前语言 → 课件 `defaultLocale` 回退；冒烟测试另外用真实键盘（focus、Enter、方向键、Escape、`aria-expanded`）和 `data-locale` 点击验证选择器本身可用及 `<html lang>` 变化。框架界面按钮等 `app.*` 文案仍按 `当前语言 → 'zh-CN'` 字典回退，与课件内容回退相互独立。
+- 阶段 5 的 P1 检查同样按课件语言策略工作：
+  - 缩略拼图 `sheets` 默认按 `locale` 分组生成不同拼图文件（如 `sheet-01-zh-CN.jpg`），避免不同语言的截图混在同一张走查图里；`sheets.json` 逐项记录每格的 `locale`、`pageId`、`pageIndex` 与原截图路径。
+  - `probes` 基线条目键格式为 `<locale>#<pageIndex>:<pageId>:<probeName>`，同一探针在不同语言的布局分别记录与比较；`--locales` 局部运行/更新只处理对应语言范围。
+  - `typography` pass 在 `visual` 中按本轮 `locales` 逐语言扫描，issue 带 `locale`；文案与 `messages` 的 `snapshot`/`verify-snapshot` 保真对比覆盖所有已提供的语言键（语言文案改动默认会被 `content.<slideId>.<locale>...` 路径报告，样式保真任务不要混入文案改动）。
 
 ## 5. 语言持久化
 
@@ -104,6 +114,6 @@ const bullets = computed(() => tm<string[]>('bullets'))
 - 字符串用 `useSlideI18n().t`（或框架界面用 `useI18n().t`）；数组和对象用 `computed(() => tm<T>(...))`。
 - 图片 `alt`、无障碍标签和讲师备注按需翻译；非基础语言缺字段允许回退，不必机械补齐所有键。
 - 长文本在启用的各语言下切换后无内容溢出。
-- 在 `app/` 运行 `npm run check:content -- --entry <课件入口>`（如 `../decks/my-course/index.ts`）与 `npm run build` 验证；根目录可执行 `npm run typecheck` 同时检查 core 与模板。
+- 在根目录或 `app/` 运行 `npm run check:content -- --entry <课件入口>`（如 `decks/my-course/index.ts`）与 `npm run build` 验证；独立课件直接运行 `npm run check:content` 与 `npm run check:visual`（会按 `locales` 巡检并包含 `reduced-motion` pass）。
 
 如需为**框架本身**新增一种界面语言（例如 `ko`），属于框架级改动而非普通课件操作：需在 `packages/core/src/core/types.ts` 的 `Locale`、`packages/core/src/i18n/index.ts` 的 `locales` 和 `app` 字典、`i18n/showcase.ts` 的展示站字典、`LanguagePicker.vue` 的 `labels` 以及 `global.css` 的排版规则中同步扩展，并运行完整构建与测试。普通课件不需要扩展框架语言列表。

@@ -1,0 +1,377 @@
+import path from 'node:path'
+import { loadQaConfig } from './config.ts'
+import { runContentCommand } from './commands/content.ts'
+import { runVisualCommand } from './commands/visual.ts'
+import { runSmokeCommand } from './commands/smoke.ts'
+import { runOfflineCommand } from './commands/offline.ts'
+import { runSheetsCommand } from './commands/sheets.ts'
+import { runProbesCommand } from './commands/probes.ts'
+import { runSnapshotCommand, runVerifySnapshotCommand } from './commands/snapshot.ts'
+import type { QaConfig } from './types.ts'
+
+const HELP_TEXT = `SlideCraft QA CLI（@slidecraft/qa，仅在 Node.js 中运行）
+
+用法：
+  slidecraft-qa <command> [options]
+
+命令：
+  content          静态与模块图内容检查（Vite ssrLoadModule）
+  visual           画布截图、溢出/异常/图片检查（含 reduced-motion；配置启用时可跑 typography 与 probes）
+  smoke            框架交互冒烟（键盘/Hash、弹层、全屏、小视口、语言菜单、图片预览、触屏滑动）
+  offline          file:// + offline:true 断网检查构建产物（零 TCP 监听）
+  sheets           把已有或先生成的 visual 单页 PNG 拼成缩略网格并输出 sheets.json（不自动跑 visual 除非无缓存或 --run-visual）
+  probes           自定义选择器测量与 JSON 基线容差比较（仅 --update-baseline 改写基线）
+  snapshot         写出解析后 deck 的 content/messages/页序/组件引用快照（写文件）
+  verify-snapshot  对比当前 deck 与快照（绝不写快照；allowChanges 内差异仅记 info）
+
+通用参数：
+  --out-dir <dir>         报告与截图输出目录（默认 <cwd>/.slidecraft-qa）
+  --config <path>         指定 slidecraft.qa.config.ts 路径
+  --help, -h              显示帮助
+
+content / snapshot 参数：
+  --entry <path>          课件入口文件（content 可重复；snapshot 只接受单个）
+  --file <path>           snapshot / verify-snapshot 快照文件路径（默认 config.snapshot.file 或 qa-snapshot.json）
+  --allow <paths>         snapshot / verify-snapshot 允许的 dot-path 模式（逗号分隔或可重复，支持 * 与 **）
+  --update                仅 snapshot 命令可用的显式写入标记（snapshot 本身即写快照）
+
+visual / smoke / probes 参数：
+  --root <dir>            Vite root 目录（默认自动识别 cwd 或 cwd/app）
+  --vite-config <path>    指定 Vite 配置文件
+  --base-url <url>        复用已运行的外部服务（先验证可达，绝不关闭外部服务，不自动 fallback）
+  --edge-path <path>      Edge 可执行文件路径（也可用环境变量 SLIDECRAFT_EDGE_PATH）
+  --headed                使用有头浏览器（默认 headless）
+  --query <string>        附加到页面 URL 的查询参数（例如 "?deck=blueprint"）
+  visual 专属：
+  --slides <list>         只检查指定页码（如 1,3-5）
+  --locales <list>        只检查指定语言（如 zh-CN,en）
+  --no-reduced-motion     跳过 reduced-motion pass
+  --typography / --no-typography  临时开启/关闭 typography pass（覆盖 config.typography.enabled）
+  --no-probes             在 visual 中跳过已配置的 probes 比较
+
+probes / visual 基线参数：
+  --update-baseline       显式更新 JSON 测量基线（仅 probes / visual 可用；普通比较绝不改写）
+  --baseline-file <path>  覆盖 config.baselineFile 或默认 qa-baseline.json
+  --tolerance <px>        像素容差（默认 config.probeTolerancePx 或 2）
+
+sheets 参数：
+  --from-dir <dir>        直接读取已有 PNG 目录（不自动重开浏览器；目录无图时报错）
+  --run-visual            先运行 visual 再拼图
+  --no-visual-fallback    默认截图目录无图时不自动先跑 visual，直接报错
+  --columns <n>           每行缩略图列数（默认 3）
+  --rows <n>              每页行数（默认 2，即 3×2 六宫格）
+  --per-sheet <n>         每张拼图最多页数（默认 columns×rows）
+  --thumb-width <px>      单格缩略图宽度（默认 640，16:9 高度自动换算）
+  --format jpeg|png       拼图输出格式（默认 jpeg，质量 quality=82）
+  --quality <1-100>       JPEG 质量
+  --slides / --locales    只纳入指定页码或语言
+
+offline 参数：
+  --html <path>           单文件 HTML 路径（默认 <cwd>/dist/index.html）
+  --slides <list> / --locales <list> / --query <string>
+
+退出码：0 通过；1 检查失败或运行异常（报告仍会写盘）；2 参数错误。
+`
+
+interface ParsedArgs {
+  command?: string
+  help?: boolean
+  entry: string[]
+  root?: string
+  viteConfig?: string
+  baseUrl?: string
+  edgePath?: string
+  headed?: boolean
+  query?: string
+  slides?: string
+  locales?: string
+  reducedMotion?: boolean
+  typography?: boolean
+  probes?: boolean
+  updateBaseline?: boolean
+  update?: boolean
+  baselineFile?: string
+  tolerancePx?: number
+  fromDir?: string
+  columns?: number
+  rows?: number
+  perSheet?: number
+  thumbWidth?: number
+  format?: 'jpeg' | 'png'
+  quality?: number
+  runVisual?: boolean
+  noVisualFallback?: boolean
+  groupByLocale?: boolean
+  allow: string[]
+  file?: string
+  outDir?: string
+  configPath?: string
+  htmlPath?: string
+  settleTimeoutMs?: number
+}
+
+function parseNumberFlag(flag: string, value: string): number {
+  const n = Number(value)
+  if (!Number.isFinite(n)) throw new Error(`${flag} 需要有限数字，收到：${value}`)
+  return n
+}
+
+function parseArgs(argv: string[]): ParsedArgs {
+  const result: ParsedArgs = { entry: [], allow: [] }
+  const commands = new Set(['content', 'visual', 'smoke', 'offline', 'sheets', 'probes', 'snapshot', 'verify-snapshot'])
+  const booleanFlags = new Set([
+    '--headed', '--no-reduced-motion', '--reduced-motion',
+    '--typography', '--no-typography', '--probes', '--no-probes',
+    '--update-baseline', '--update', '--run-visual', '--no-visual-fallback',
+    '--locale-group', '--no-locale-group',
+  ])
+  const takeValue = (flag: string, inline: string | undefined, i: number) => {
+    if (inline !== undefined) {
+      if (!inline) throw new Error(`${flag} 的值不能为空`)
+      return { value: inline, next: i }
+    }
+    const nextVal = argv[i + 1]
+    if (!nextVal || nextVal.startsWith('--')) throw new Error(`${flag} 需要一个参数值`)
+    return { value: nextVal, next: i + 1 }
+  }
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]
+    if (!result.command && commands.has(arg)) {
+      result.command = arg
+      continue
+    }
+    if (arg === '--help' || arg === '-h') {
+      result.help = true
+      continue
+    }
+    if (booleanFlags.has(arg)) {
+      switch (arg) {
+        case '--headed': result.headed = true; break
+        case '--no-reduced-motion': result.reducedMotion = false; break
+        case '--reduced-motion': result.reducedMotion = true; break
+        case '--typography': result.typography = true; break
+        case '--no-typography': result.typography = false; break
+        case '--probes': result.probes = true; break
+        case '--no-probes': result.probes = false; break
+        case '--update-baseline': result.updateBaseline = true; break
+        case '--update': result.update = true; break
+        case '--run-visual': result.runVisual = true; break
+        case '--no-visual-fallback': result.noVisualFallback = true; break
+        case '--locale-group': result.groupByLocale = true; break
+        case '--no-locale-group': result.groupByLocale = false; break
+      }
+      continue
+    }
+    if (arg.startsWith('--')) {
+      const eq = arg.indexOf('=')
+      const flag = eq >= 0 ? arg.slice(0, eq) : arg
+      const inline = eq >= 0 ? arg.slice(eq + 1) : undefined
+      const { value, next } = takeValue(flag, inline, i)
+      i = next
+      switch (flag) {
+        case '--entry': result.entry.push(value); break
+        case '--root': result.root = value; break
+        case '--vite-config': result.viteConfig = value; break
+        case '--base-url': result.baseUrl = value; break
+        case '--edge-path': result.edgePath = value; break
+        case '--query': result.query = value; break
+        case '--slides': result.slides = value; break
+        case '--locales': result.locales = value; break
+        case '--out-dir': result.outDir = value; break
+        case '--config': result.configPath = value; break
+        case '--html': result.htmlPath = value; break
+        case '--settle-timeout': result.settleTimeoutMs = parseNumberFlag(flag, value); break
+        case '--baseline-file': result.baselineFile = value; break
+        case '--tolerance': result.tolerancePx = parseNumberFlag(flag, value); break
+        case '--from-dir': result.fromDir = value; break
+        case '--columns': result.columns = parseNumberFlag(flag, value); break
+        case '--rows': result.rows = parseNumberFlag(flag, value); break
+        case '--per-sheet': result.perSheet = parseNumberFlag(flag, value); break
+        case '--thumb-width': result.thumbWidth = parseNumberFlag(flag, value); break
+        case '--format':
+          if (value !== 'jpeg' && value !== 'png') throw new Error('--format 只能是 jpeg 或 png')
+          result.format = value
+          break
+        case '--quality': result.quality = parseNumberFlag(flag, value); break
+        case '--allow':
+          result.allow.push(...value.split(',').map((s) => s.trim()).filter(Boolean))
+          break
+        case '--file': result.file = value; break
+        default: throw new Error(`未知参数：${flag}`)
+      }
+      continue
+    }
+    throw new Error(`无法识别的位置参数：${arg}`)
+  }
+  return result
+}
+
+export async function runCli(argv: string[] = process.argv.slice(2)): Promise<number> {
+  let parsed: ParsedArgs
+  try {
+    parsed = parseArgs(argv)
+  } catch (error) {
+    console.error(`[slidecraft-qa] 参数错误：${error instanceof Error ? error.message : String(error)}`)
+    console.error('运行 slidecraft-qa --help 查看用法。')
+    return 2
+  }
+
+  if (parsed.help || !parsed.command) {
+    console.log(HELP_TEXT)
+    return parsed.help ? 0 : 1
+  }
+
+  if (parsed.update && parsed.command !== 'snapshot') {
+    console.error(`[slidecraft-qa] 参数错误：--update 仅用于 snapshot 命令；${parsed.command} 不支持该参数。`)
+    return 2
+  }
+  if (parsed.updateBaseline && parsed.command !== 'probes' && parsed.command !== 'visual') {
+    console.error(`[slidecraft-qa] 参数错误：--update-baseline 仅用于 probes 或 visual，${parsed.command} 绝不会改写基线。`)
+    return 2
+  }
+  if ((parsed.command === 'snapshot' || parsed.command === 'verify-snapshot') && parsed.entry.length > 1) {
+    console.error(`[slidecraft-qa] 参数错误：${parsed.command} 只接受单个 --entry。`)
+    return 2
+  }
+
+  const cwd = process.cwd()
+  let config: QaConfig = {}
+  try {
+    config = (await loadQaConfig({ cwd, configFile: parsed.configPath })).config
+  } catch (error) {
+    console.error(`[slidecraft-qa] QA 配置加载失败：${error instanceof Error ? error.message : String(error)}`)
+    return 1
+  }
+
+  switch (parsed.command) {
+    case 'content': {
+      const result = await runContentCommand({ cwd, entries: parsed.entry, outDir: parsed.outDir, config })
+      return result.exitCode
+    }
+    case 'visual': {
+      const result = await runVisualCommand({
+        cwd,
+        outDir: parsed.outDir,
+        config,
+        root: parsed.root,
+        configFile: parsed.viteConfig,
+        baseUrl: parsed.baseUrl,
+        query: parsed.query,
+        headed: parsed.headed,
+        edgePath: parsed.edgePath,
+        slides: parsed.slides,
+        locales: parsed.locales,
+        reducedMotion: parsed.reducedMotion,
+        typography: parsed.typography,
+        probes: parsed.probes,
+        updateBaseline: parsed.updateBaseline,
+        baselineFile: parsed.baselineFile,
+        tolerancePx: parsed.tolerancePx,
+        settleTimeoutMs: parsed.settleTimeoutMs,
+      })
+      return result.exitCode
+    }
+    case 'smoke': {
+      const result = await runSmokeCommand({
+        cwd,
+        outDir: parsed.outDir,
+        config,
+        root: parsed.root,
+        configFile: parsed.viteConfig,
+        baseUrl: parsed.baseUrl,
+        query: parsed.query,
+        headed: parsed.headed,
+        edgePath: parsed.edgePath,
+      })
+      return result.exitCode
+    }
+    case 'offline': {
+      const result = await runOfflineCommand({
+        cwd,
+        outDir: parsed.outDir,
+        config,
+        htmlPath: parsed.htmlPath,
+        query: parsed.query,
+        headed: parsed.headed,
+        edgePath: parsed.edgePath,
+        slides: parsed.slides,
+        locales: parsed.locales,
+        settleTimeoutMs: parsed.settleTimeoutMs,
+      })
+      return result.exitCode
+    }
+    case 'sheets': {
+      const result = await runSheetsCommand({
+        cwd,
+        outDir: parsed.outDir,
+        config,
+        fromDir: parsed.fromDir,
+        columns: parsed.columns,
+        rows: parsed.rows,
+        perSheet: parsed.perSheet,
+        thumbWidth: parsed.thumbWidth,
+        format: parsed.format,
+        quality: parsed.quality,
+        slides: parsed.slides,
+        locales: parsed.locales,
+        groupByLocale: parsed.groupByLocale,
+        runVisual: parsed.runVisual,
+        noVisualFallback: parsed.noVisualFallback,
+        root: parsed.root,
+        configFile: parsed.viteConfig,
+        baseUrl: parsed.baseUrl,
+        query: parsed.query,
+        headed: parsed.headed,
+        edgePath: parsed.edgePath,
+      })
+      return result.exitCode
+    }
+    case 'probes': {
+      const result = await runProbesCommand({
+        cwd,
+        outDir: parsed.outDir,
+        config,
+        root: parsed.root,
+        configFile: parsed.viteConfig,
+        baseUrl: parsed.baseUrl,
+        query: parsed.query,
+        headed: parsed.headed,
+        edgePath: parsed.edgePath,
+        slides: parsed.slides,
+        locales: parsed.locales,
+        updateBaseline: parsed.updateBaseline,
+        baselineFile: parsed.baselineFile,
+        tolerancePx: parsed.tolerancePx,
+        settleTimeoutMs: parsed.settleTimeoutMs,
+      })
+      return result.exitCode
+    }
+    case 'snapshot': {
+      const result = await runSnapshotCommand({
+        cwd,
+        outDir: parsed.outDir,
+        config,
+        file: parsed.file,
+        entry: parsed.entry[0],
+        allowChanges: parsed.allow,
+        update: parsed.update,
+      })
+      return result.exitCode
+    }
+    case 'verify-snapshot': {
+      const result = await runVerifySnapshotCommand({
+        cwd,
+        outDir: parsed.outDir,
+        config,
+        file: parsed.file,
+        entry: parsed.entry[0],
+        allowChanges: parsed.allow,
+      })
+      return result.exitCode
+    }
+    default:
+      console.error(`[slidecraft-qa] 未支持命令：${parsed.command}（目录：${path.resolve(cwd)}）`)
+      return 2
+  }
+}

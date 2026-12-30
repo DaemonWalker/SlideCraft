@@ -1,0 +1,912 @@
+{
+  "version": 1,
+  "createdAt": "2026-12-30T12:04:40.208Z",
+  "entry": "src/deck/index.ts",
+  "deck": {
+    "id": "blueprint",
+    "theme": "engineering-blueprint",
+    "defaultLocale": "zh-CN",
+    "locales": [
+      "zh-CN",
+      "ja",
+      "en"
+    ]
+  },
+  "slideIds": [
+    "cover",
+    "agenda",
+    "section",
+    "concept",
+    "architecture",
+    "comparison",
+    "data",
+    "code",
+    "practice"
+  ],
+  "components": {
+    "cover": "src/deck/slides/cover/Slide.vue",
+    "agenda": "src/deck/slides/agenda/Slide.vue",
+    "section": "src/deck/slides/section/Slide.vue",
+    "concept": "src/deck/slides/concept/Slide.vue",
+    "architecture": "src/deck/slides/architecture/Slide.vue",
+    "comparison": "src/deck/slides/comparison/Slide.vue",
+    "data": "src/deck/slides/data/Slide.vue",
+    "code": "src/deck/slides/code/Slide.vue",
+    "practice": "src/deck/slides/practice/Slide.vue"
+  },
+  "content": {
+    "cover": {
+      "zh-CN": {
+        "title": "工程蓝图封面",
+        "section": "封面",
+        "duration": "骨架预览",
+        "notes": "封面使用深色运行视图与左文右图结构，右侧用统一节点和连线语言画出主流程与返回路径。",
+        "eyebrow": "ENGINEERING BLUEPRINT · 可选主题",
+        "heading": "工程蓝图",
+        "accent": "让复杂结构一目了然",
+        "subtitleText": "浅色工程文档、深色运行视图与蓝图式技术图形，面向结构、流程与系统讲解。",
+        "meta": "SlideCraft 可选主题 · 复制 app/src/decks/blueprint 开始制作",
+        "tags": [
+          "结构清晰",
+          "语义配色",
+          "固定页脚"
+        ],
+        "footer": "工程蓝图主题示例",
+        "visualAlt": "从输入、核心服务到外部工具与验证节点的蓝图关系图",
+        "nodeInput": "业务输入",
+        "nodeCore": "核心流程",
+        "nodeTool": "外部工具",
+        "nodeVerify": "结果校验"
+      },
+      "ja": {
+        "title": "ブループリント表紙",
+        "section": "表紙",
+        "duration": "スケルトン",
+        "notes": "表紙はダークな実行ビューと左テキスト・右グラフィック構成。右側は統一されたノードと線で主フローと戻り経路を表現します。",
+        "eyebrow": "ENGINEERING BLUEPRINT · オプション",
+        "heading": "エンジニアリング",
+        "accent": "構造を一目で伝える",
+        "subtitleText": "明るい技術文書、ダークな実行ビュー、ブループリント図形で構造・フロー・システムを解説するテーマ。",
+        "meta": "SlideCraft オプション・テーマ · app/src/decks/blueprint を複製して開始",
+        "tags": [
+          "明確な構造",
+          "意味のある配色",
+          "固定フッター"
+        ],
+        "footer": "ブループリント テーマ例",
+        "visualAlt": "入力、コアサービス、外部ツール、検証ノードの関係図",
+        "nodeInput": "業務入力",
+        "nodeCore": "コア処理",
+        "nodeTool": "外部ツール",
+        "nodeVerify": "結果検証"
+      },
+      "en": {
+        "title": "Engineering Blueprint Cover",
+        "section": "Cover",
+        "duration": "Skeleton preview",
+        "notes": "The cover uses a dark runtime view with copy on the left and a node-link visual on the right, showing a primary flow and a dashed return path.",
+        "eyebrow": "ENGINEERING BLUEPRINT · OPTIONAL THEME",
+        "heading": "Engineering Blueprint",
+        "accent": "Make structure obvious",
+        "subtitleText": "Light engineering documents, dark runtime views, and blueprint-style diagrams for explaining systems and flows.",
+        "meta": "SlideCraft optional theme · Copy app/src/decks/blueprint to get started",
+        "tags": [
+          "Clear structure",
+          "Semantic color",
+          "Stable footer"
+        ],
+        "footer": "Engineering Blueprint sample",
+        "visualAlt": "Blueprint node diagram linking input, core flow, external tools, and verification",
+        "nodeInput": "Business input",
+        "nodeCore": "Core flow",
+        "nodeTool": "External tools",
+        "nodeVerify": "Verification"
+      }
+    },
+    "agenda": {
+      "zh-CN": {
+        "title": "先看清结构，再进入细节",
+        "section": "目录",
+        "duration": "目录页骨架",
+        "notes": "目录页同组卡片等宽、等高、同结构，用编号和图标区分，不给同级卡片随机配色。",
+        "eyebrow": "CONTENTS · 课程结构",
+        "subtitle": "同组卡片保持相同尺寸与结构，编号是主要识别元素。",
+        "footer": "工程蓝图主题示例",
+        "items": [
+          {
+            "title": "概念与模型",
+            "description": "用统一术语和主流程建立共同认知，先确定本页唯一的视觉中心。"
+          },
+          {
+            "title": "系统与流程",
+            "description": "用节点、实线主流程和虚线返回路径表达组件之间的依赖与协作。"
+          },
+          {
+            "title": "对比与决策",
+            "description": "把方案差异放在同构的对照面板中，明确适用条件与风险边界。"
+          },
+          {
+            "title": "实践与验证",
+            "description": "把操作步骤、预期收获和检查项固定下来，形成可执行的练习。"
+          }
+        ],
+        "conclusionLabel": "阅读方式",
+        "conclusion": "每章只解决一类问题，跨页复用同一套术语、颜色和节点语义。"
+      },
+      "ja": {
+        "title": "詳細の前に全体構造を把握する",
+        "section": "目次",
+        "duration": "目次スケルトン",
+        "notes": "目次カードは幅・高さ・構成を揃え、番号とアイコンで区別します。同列カードにランダムな色を付けません。",
+        "eyebrow": "CONTENTS · コース構成",
+        "subtitle": "同じグループのカードは同じ寸法と構成にし、番号を主な識別子にします。",
+        "footer": "ブループリント テーマ例",
+        "items": [
+          {
+            "title": "概念とモデル",
+            "description": "統一された用語と主フローで共通認識を作り、ページの主役を一つ決めます。"
+          },
+          {
+            "title": "システムとフロー",
+            "description": "ノード、実線の主フロー、破線の戻り経路で依存関係と協調を表します。"
+          },
+          {
+            "title": "比較と意思決定",
+            "description": "同じ構造のパネルに案の違いを並べ、適用条件とリスク境界を明示します。"
+          },
+          {
+            "title": "実践と検証",
+            "description": "手順・期待できる成果・確認項目を固定し、実行可能な演習にします。"
+          }
+        ],
+        "conclusionLabel": "読み進め方",
+        "conclusion": "1章につき1つのテーマを扱い、用語・色・ノードの意味をページ間で共有します。"
+      },
+      "en": {
+        "title": "See the structure before diving into details",
+        "section": "Agenda",
+        "duration": "Agenda skeleton",
+        "notes": "Agenda cards share the same width, height, and structure. Numbers and icons differentiate items instead of random colors.",
+        "eyebrow": "CONTENTS · COURSE MAP",
+        "subtitle": "Equal cards in a group share identical sizing and layout, with numbers as the primary identifier.",
+        "footer": "Engineering Blueprint sample",
+        "items": [
+          {
+            "title": "Concepts & models",
+            "description": "Establish shared vocabulary and a primary flow, then give the page one clear focal point."
+          },
+          {
+            "title": "Systems & flows",
+            "description": "Use nodes, solid primary arrows, and dashed return paths to show dependencies and coordination."
+          },
+          {
+            "title": "Trade-offs & decisions",
+            "description": "Place options in identical panels and spell out when each applies and where risks sit."
+          },
+          {
+            "title": "Practice & verification",
+            "description": "Fix the placement of steps, expected outcomes, and checks so practice pages stay actionable."
+          }
+        ],
+        "conclusionLabel": "How to read",
+        "conclusion": "Solve one kind of problem per chapter and reuse the same terms, colors, and node meanings throughout."
+      }
+    },
+    "section": {
+      "zh-CN": {
+        "title": "章节开始页",
+        "section": "章节",
+        "duration": "章节骨架",
+        "notes": "章节页使用深色背景和统一的编号、标题、导语层级，不使用章节专属颜色。",
+        "footer": "工程蓝图主题示例",
+        "heading": "从结构到运行视图",
+        "description": "带着一个问题进入本章：系统在正常链路与异常返回时分别做什么？",
+        "outline": [
+          "核心节点与边界",
+          "主流程与返回路径",
+          "失败处理与校验"
+        ]
+      },
+      "ja": {
+        "title": "章の開始ページ",
+        "section": "章",
+        "duration": "章スケルトン",
+        "notes": "章ページはダーク背景に番号・見出し・リード文の固定階層を使い、章ごとの専用色は使いません。",
+        "footer": "ブループリント テーマ例",
+        "heading": "構造から実行ビューへ",
+        "description": "本章の問い：正常系と異常系で、システムはそれぞれ何を行うのか？",
+        "outline": [
+          "コアノードと境界",
+          "主フローと戻り経路",
+          "失敗処理と検証"
+        ]
+      },
+      "en": {
+        "title": "Section opener",
+        "section": "Section",
+        "duration": "Section skeleton",
+        "notes": "Section pages use the dark canvas with a fixed hierarchy of number, title, and guiding question. No per-section accent colors.",
+        "footer": "Engineering Blueprint sample",
+        "heading": "From structure to runtime views",
+        "description": "Guiding question for this chapter: what does the system do along the happy path versus failure paths?",
+        "outline": [
+          "Core nodes & boundaries",
+          "Primary & return flows",
+          "Failure handling & checks"
+        ]
+      }
+    },
+    "concept": {
+      "zh-CN": {
+        "title": "统一语法，不等于统一内容形态",
+        "section": "讲解",
+        "duration": "标准讲解骨架",
+        "notes": "这一页内容高度约占可用空间的三分之二，density 为 auto 时会解析为 low：主流程、卡片与结论条组成一个整体视觉居中，标题与页脚保持不动。",
+        "eyebrow": "01 · 标准讲解页",
+        "subtitle": "低密度内容成组并视觉略偏上居中，结论条跟随主内容而不是钉在页脚上方。",
+        "footer": "工程蓝图主题示例",
+        "flow": [
+          {
+            "title": "明确目标",
+            "description": "这一页先让观众理解什么"
+          },
+          {
+            "title": "给出主图",
+            "description": "只保留一个主要视觉中心"
+          },
+          {
+            "title": "补充解释",
+            "description": "卡片与说明退居次级"
+          },
+          {
+            "title": "收束结论",
+            "description": "一句话给出可记住的判断"
+          }
+        ],
+        "points": [
+          {
+            "title": "同级同样式",
+            "description": "同级标题、正文和标签共用同一字阶，不随页面心情调整字号。"
+          },
+          {
+            "title": "颜色有含义",
+            "description": "主蓝表达当前重点，功能色只在成功、风险或工具语义出现时使用。"
+          },
+          {
+            "title": "少即是清晰",
+            "description": "不为填空拉高卡片或添加装饰，留白用来组织信息层级。"
+          }
+        ],
+        "conclusionLabel": "核心原则",
+        "conclusion": "视觉统一来自颜色、字阶和间距的一致，而不是把所有页面套成同一个模板。"
+      },
+      "ja": {
+        "title": "構文の統一はレイアウトの均一化ではない",
+        "section": "解説",
+        "duration": "標準解説スケルトン",
+        "notes": "コンテンツ高さが利用可能領域の約3分の2のため、density=auto では low に解決され、図・カード・結論がひとまとまりで視覚的に中央へ配置されます。",
+        "eyebrow": "01 · 標準解説ページ",
+        "subtitle": "低密度のページは内容をまとめてやや上寄りに中央配置し、結論はフッターではなく内容に続きます。",
+        "footer": "ブループリント テーマ例",
+        "flow": [
+          {
+            "title": "目的を明確化",
+            "description": "最初に伝えることを決める"
+          },
+          {
+            "title": "主図を提示",
+            "description": "主な視覚的中心は一つだけ"
+          },
+          {
+            "title": "補足説明",
+            "description": "カードは従として配置"
+          },
+          {
+            "title": "結論にまとめる",
+            "description": "覚えてほしい判断を一文で"
+          }
+        ],
+        "points": [
+          {
+            "title": "同階層は同じスタイル",
+            "description": "同階層の見出し・本文・ラベルは同じ文字サイズ階調を使います。"
+          },
+          {
+            "title": "色には意味を持たせる",
+            "description": "主青は重点、機能色は成功・リスク・ツールなどの意味がある時だけ使います。"
+          },
+          {
+            "title": "余白は整理のために",
+            "description": "空白を埋めるためにカードを伸ばしたり飾りを足したりしません。"
+          }
+        ],
+        "conclusionLabel": "基本原則",
+        "conclusion": "統一感は色・文字・間隔の一貫性から生まれ、すべてのページを同じ型にすることではありません。"
+      },
+      "en": {
+        "title": "Shared grammar does not mean identical layouts",
+        "section": "Concept",
+        "duration": "Standard skeleton",
+        "notes": "This page uses about two thirds of the available height, so density=\"auto\" resolves to \"low\": flow, cards, and conclusion form one group visually centered slightly high.",
+        "eyebrow": "01 · STANDARD LECTURE",
+        "subtitle": "Low-density pages center the content group slightly high, while the conclusion follows the main content rather than the footer.",
+        "footer": "Engineering Blueprint sample",
+        "flow": [
+          {
+            "title": "Set the goal",
+            "description": "Decide what viewers should grasp first"
+          },
+          {
+            "title": "Show the main visual",
+            "description": "Keep a single primary focal point"
+          },
+          {
+            "title": "Add explanation",
+            "description": "Keep cards and notes secondary"
+          },
+          {
+            "title": "Close with a takeaway",
+            "description": "State one memorable judgment"
+          }
+        ],
+        "points": [
+          {
+            "title": "Same level, same scale",
+            "description": "Peer headings, body text, and labels share one type scale across every page."
+          },
+          {
+            "title": "Color carries meaning",
+            "description": "Primary blue marks focus; functional colors appear only for success, risk, or tools."
+          },
+          {
+            "title": "Whitespace organizes",
+            "description": "Never stretch cards or add filler decoration just to occupy empty space."
+          }
+        ],
+        "conclusionLabel": "Core principle",
+        "conclusion": "Consistency comes from shared color, type, and spacing rules—not forcing every page into one template."
+      }
+    },
+    "architecture": {
+      "zh-CN": {
+        "title": "用节点身份表达架构角色",
+        "section": "架构",
+        "duration": "流程与架构骨架",
+        "notes": "主蓝节点表示核心服务，青绿描边表示外部工具或集成能力，中性灰节点表示输入与存储；连线默认主蓝实线，不依赖随机颜色区分节点。",
+        "eyebrow": "02 · 流程与架构页",
+        "caption": "典型服务调用与外部集成结构（蓝图图例）",
+        "footer": "工程蓝图主题示例",
+        "nodeTexts": [
+          {
+            "title": "调用方",
+            "description": "浏览器或客户端"
+          },
+          {
+            "title": "接入网关",
+            "description": "鉴权与请求路由"
+          },
+          {
+            "title": "核心服务",
+            "description": "业务规则与编排"
+          },
+          {
+            "title": "外部工具",
+            "description": "第三方集成能力"
+          },
+          {
+            "title": "数据存储",
+            "description": "持久化记录"
+          }
+        ],
+        "noteItems": [
+          {
+            "title": "核心链路",
+            "body": "左到右实线箭头构成主流程，不在同页混用多套箭头。"
+          },
+          {
+            "title": "外部边界",
+            "body": "青绿描边节点标出外部工具，返回数据可用虚线表达。"
+          },
+          {
+            "title": "辅助说明",
+            "body": "用编号说明带补充细节，不与主图争夺视觉中心。"
+          }
+        ],
+        "conclusionLabel": "图示约定",
+        "conclusion": "相同概念跨页面保持相同颜色、形状和标签方式，状态判断同时借助文字标签。"
+      },
+      "ja": {
+        "title": "ノードの見た目で役割を表す",
+        "section": "アーキテクチャ",
+        "duration": "構成図スケルトン",
+        "notes": "主青ノードはコアサービス、青緑の枠は外部ツールや連携、グレーノードは入力とストレージを表します。",
+        "eyebrow": "02 · フローとアーキテクチャ",
+        "caption": "一般的なサービス呼び出しと外部連携（ブループリント凡例）",
+        "footer": "ブループリント テーマ例",
+        "nodeTexts": [
+          {
+            "title": "呼び出し元",
+            "description": "ブラウザ・クライアント"
+          },
+          {
+            "title": "ゲートウェイ",
+            "description": "認証とルーティング"
+          },
+          {
+            "title": "コアサービス",
+            "description": "業務ルールと制御"
+          },
+          {
+            "title": "外部ツール",
+            "description": "外部連携機能"
+          },
+          {
+            "title": "データストア",
+            "description": "永続化データ"
+          }
+        ],
+        "noteItems": [
+          {
+            "title": "主な経路",
+            "body": "左から右への実線矢印を主フローとし、矢印表現を混在させません。"
+          },
+          {
+            "title": "外部境界",
+            "body": "青緑の枠で外部ツールを示し、データの戻りは破線で表せます。"
+          },
+          {
+            "title": "補足説明",
+            "body": "番号付き説明帯で補足し、主図の視線を邪魔しません。"
+          }
+        ],
+        "conclusionLabel": "図の約束",
+        "conclusion": "同じ概念はページをまたいで同じ色・形・ラベル方式を使い、色だけに頼らない表現を心がけます。"
+      },
+      "en": {
+        "title": "Let node identity express architecture roles",
+        "section": "Architecture",
+        "duration": "Architecture skeleton",
+        "notes": "Blue nodes mark core services, teal-outlined nodes mark external tools or integrations, and neutral gray nodes mark inputs and storage.",
+        "eyebrow": "02 · FLOW & ARCHITECTURE",
+        "caption": "Typical service call and external integration (blueprint legend)",
+        "footer": "Engineering Blueprint sample",
+        "nodeTexts": [
+          {
+            "title": "Caller",
+            "description": "Browser or client app"
+          },
+          {
+            "title": "API gateway",
+            "description": "Auth and request routing"
+          },
+          {
+            "title": "Core service",
+            "description": "Business rules and orchestration"
+          },
+          {
+            "title": "External tools",
+            "description": "Third-party capabilities"
+          },
+          {
+            "title": "Data store",
+            "description": "Persistent records"
+          }
+        ],
+        "noteItems": [
+          {
+            "title": "Primary path",
+            "body": "Left-to-right solid arrows form the main flow without mixing arrow styles."
+          },
+          {
+            "title": "External boundary",
+            "body": "Teal outlines mark external tools; dashed lines can show returned data."
+          },
+          {
+            "title": "Side notes",
+            "body": "A numbered note strip adds detail without competing with the diagram."
+          }
+        ],
+        "conclusionLabel": "Diagram convention",
+        "conclusion": "Keep the same color, shape, and labeling for the same concept across pages, and never rely on color alone."
+      }
+    },
+    "comparison": {
+      "zh-CN": {
+        "title": "对比页把差异放在结构里",
+        "section": "对比",
+        "duration": "对比页骨架",
+        "notes": "对比双方使用等宽等高、相同标题位置与相同容器风格。蓝色不自动代表正确，风险与人工确认使用注意橙结论条。",
+        "eyebrow": "03 · 对比页",
+        "subtitle": "双方容器、内边距与标题层级完全一致，差异只来自内容本身。",
+        "footer": "工程蓝图主题示例",
+        "beforeLabel": "现状：自由发挥版式",
+        "afterLabel": "目标：按骨架组织",
+        "before": [
+          "每页临时决定字号与卡片颜色，跨页风格漂移。",
+          "结论条固定在底部，低密度页中间出现大空洞。",
+          "表格首列一律染蓝，功能色被当成装饰色使用。",
+          "放不下时直接缩小字号，可读性越来越差。"
+        ],
+        "after": [
+          "按内容选择封面、讲解、对比、代码或实践骨架。",
+          "用 density 控制成组居中或顶部对齐，结论跟随内容。",
+          "一页通常只用主蓝加一种功能色，语义稳定。",
+          "先减内容、调布局或拆页，保持正文字号下限。"
+        ],
+        "conclusionLabel": "注意边界",
+        "conclusion": "工程蓝图不适合所有题材；品牌营销或儿童课程应优先尊重内容气质。"
+      },
+      "ja": {
+        "title": "比較ページは構造に違いを出す",
+        "section": "比較",
+        "duration": "比較スケルトン",
+        "notes": "比較の左右は同じ幅・高さ・見出し位置・容器スタイルにします。青が自動的に正解を意味するわけではなく、リスクは橙の結論バーで示します。",
+        "eyebrow": "03 · 比較ページ",
+        "subtitle": "左右の容器・余白・見出し階層を完全に揃え、違いは内容だけに表します。",
+        "footer": "ブループリント テーマ例",
+        "beforeLabel": "Before：ページごとの自由設計",
+        "afterLabel": "After：スケルトンに沿った設計",
+        "before": [
+          "ページごとに文字サイズやカード色を決め、全体の統一感が崩れる。",
+          "結論バーを下端に固定し、低密度ページの中央に大きな空白ができる。",
+          "表の1列目をすべて青に染め、機能色が飾りになっている。",
+          "入らない時は文字を縮め、読みやすさを犠牲にしている。"
+        ],
+        "after": [
+          "表紙・解説・比較・コード・実践など内容に合う骨格を選ぶ。",
+          "density でまとまり中央配置か上揃えかを制御し、結論は内容に続ける。",
+          "1ページは主青ともう1色の機能色までに抑え、意味を固定する。",
+          "まず内容を絞りレイアウトを調整し、本文の最小サイズを守る。"
+        ],
+        "conclusionLabel": "注意点",
+        "conclusion": "このテーマがすべての題材に合うわけではありません。ブランド広告や幼児向け教材では内容の雰囲気を優先します。"
+      },
+      "en": {
+        "title": "Put differences in the content, not container styles",
+        "section": "Comparison",
+        "duration": "Comparison skeleton",
+        "notes": "Both sides share equal width, height, heading position, and container style. Blue does not mean \"correct\"; risks use a warning callout.",
+        "eyebrow": "03 · COMPARISON",
+        "subtitle": "Both panels share identical containers, padding, and heading hierarchy so only content differs.",
+        "footer": "Engineering Blueprint sample",
+        "beforeLabel": "Before: ad-hoc per-slide styling",
+        "afterLabel": "After: skeleton-driven layout",
+        "before": [
+          "Font sizes and card colors are decided slide by slide, drifting across the deck.",
+          "Conclusions are pinned above the footer, leaving big holes on sparse slides.",
+          "Table first columns are always blue, turning functional color into decoration.",
+          "Overflow is fixed by shrinking text until it becomes hard to read."
+        ],
+        "after": [
+          "Choose cover, concept, comparison, code, or practice skeletons per page.",
+          "Use density for group centering or top alignment while conclusions follow content.",
+          "Use primary blue plus at most one functional color per slide, with fixed meaning.",
+          "Trim content, adjust layout, or split slides before shrinking body text."
+        ],
+        "conclusionLabel": "Boundary",
+        "conclusion": "Engineering Blueprint is not for every topic; respect brand campaigns or playful kids courses first."
+      }
+    },
+    "data": {
+      "zh-CN": {
+        "title": "表格让重点回到数据本身",
+        "section": "数据",
+        "duration": "数据页骨架",
+        "notes": "表头使用中性浅底，第一列使用主文字加粗而不染蓝、不强制等宽。成功绿结论条只表达已验证的结果。",
+        "eyebrow": "04 · 数据与表格页",
+        "subtitle": "主表格是唯一视觉中心，重点通过位置、字重和少量主蓝表达。",
+        "footer": "工程蓝图主题示例",
+        "caption": "组件样式治理前后的验收指标对比（示例数据）",
+        "columns": [
+          "检查项",
+          "调整前",
+          "主题约束后",
+          "验收方式"
+        ],
+        "rows": [
+          [
+            "页面标题字号",
+            "64px 或自定义",
+            "48px / 700",
+            "检查计算样式"
+          ],
+          [
+            "卡片底色与描边",
+            "灰底或随机描边",
+            "白底 + 1px 中性线",
+            "目视检查"
+          ],
+          [
+            "结论条位置",
+            "固定钉在页脚上方",
+            "跟随主内容 32px",
+            "观察留白分布"
+          ],
+          [
+            "正文最小字号",
+            "局部缩至 16px",
+            "不小于 20px",
+            "溢出检测"
+          ],
+          [
+            "多语言溢出警告",
+            "偶发出现",
+            "三种语言均无警告",
+            "中日英切换"
+          ]
+        ],
+        "conclusionLabel": "已验证",
+        "conclusion": "统一组件默认值后，常规讲解页不再需要逐页手写样式覆盖。"
+      },
+      "ja": {
+        "title": "表はデータそのものに注目を集める",
+        "section": "データ",
+        "duration": "表スケルトン",
+        "notes": "見出し行は無彩色の明るい背景、1列目は主テキスト色の太字とします。成功グリーンの結論バーは検証済みの結果だけに使います。",
+        "eyebrow": "04 · データと表のページ",
+        "subtitle": "主な表を唯一の視覚的中心とし、位置・太さ・少量の主青で重点を示します。",
+        "footer": "ブループリント テーマ例",
+        "caption": "スタイル統一前後の検収指標比較（サンプルデータ）",
+        "columns": [
+          "確認項目",
+          "調整前",
+          "テーマ適用後",
+          "確認方法"
+        ],
+        "rows": [
+          [
+            "ページ見出しサイズ",
+            "64px または個別指定",
+            "48px / 700",
+            "計算後スタイル"
+          ],
+          [
+            "カード背景と枠線",
+            "灰色または個別色",
+            "白背景 + 1px 中立線",
+            "目視確認"
+          ],
+          [
+            "結論バーの位置",
+            "フッター上に固定",
+            "内容から 32px 下",
+            "余白のバランス"
+          ],
+          [
+            "本文の最小サイズ",
+            "16px まで縮小",
+            "20px 以上",
+            "はみ出し検出"
+          ],
+          [
+            "多言語のはみ出し",
+            "時々発生",
+            "3言語とも警告なし",
+            "中日英切り替え"
+          ]
+        ],
+        "conclusionLabel": "検証済み",
+        "conclusion": "コンポーネントの既定スタイルを揃えれば、通常ページで個別のCSS上書きは不要になります。"
+      },
+      "en": {
+        "title": "Tables bring focus back to the data",
+        "section": "Data",
+        "duration": "Table skeleton",
+        "notes": "Headers use a neutral light fill and first columns use bold ink instead of blue monospace. Success green is reserved for verified results.",
+        "eyebrow": "04 · DATA & TABLES",
+        "subtitle": "The main table is the single focal point, highlighted by placement, weight, and a touch of primary blue.",
+        "footer": "Engineering Blueprint sample",
+        "caption": "Acceptance metrics before and after style governance (sample data)",
+        "columns": [
+          "Check",
+          "Before",
+          "With theme",
+          "How to verify"
+        ],
+        "rows": [
+          [
+            "Slide title size",
+            "64px or custom",
+            "48px / 700",
+            "Computed style"
+          ],
+          [
+            "Card surface & border",
+            "Gray or mixed tints",
+            "White + 1px neutral",
+            "Visual check"
+          ],
+          [
+            "Conclusion position",
+            "Pinned above footer",
+            "32px below content",
+            "Whitespace review"
+          ],
+          [
+            "Minimum body size",
+            "Shrunk to 16px",
+            "20px or larger",
+            "Overflow detection"
+          ],
+          [
+            "i18n overflow warnings",
+            "Occasional",
+            "None in three locales",
+            "Switch ZH / JA / EN"
+          ]
+        ],
+        "conclusionLabel": "Verified",
+        "conclusion": "With shared component defaults aligned, standard pages rarely need hand-written CSS overrides."
+      }
+    },
+    "code": {
+      "zh-CN": {
+        "title": "代码页保持深色窗口与浅色解释区的分工",
+        "section": "代码",
+        "duration": "代码页骨架",
+        "notes": "左右按 7:5 分配宽度，左侧深色代码窗口使用 22px 等宽字体，右侧是操作检查清单，结论条放在整体下方并跟随内容。",
+        "eyebrow": "05 · 代码与操作页",
+        "subtitle": "代码不缩字号硬塞，先裁剪示例到关键路径，再配编号检查项。",
+        "footer": "工程蓝图主题示例",
+        "caption": "src/sync/orders.ts",
+        "checks": [
+          "入口先校验批次结构，失败时尽早抛出明确错误。",
+          "写库前强制检查幂等键，避免重复消费产生脏数据。",
+          "高亮行只标当前讲解重点，不整页铺满高亮色。",
+          "在本地用测试数据跑通一次成功与一次失败路径。",
+          "对照终端输出确认日志字段与返回计数一致。"
+        ],
+        "conclusionLabel": "操作要领",
+        "conclusion": "示例代码只保留支撑结论的最短路径，完整源码作为附件下载。"
+      },
+      "ja": {
+        "title": "ダークなコード領域と明るい解説領域を使い分ける",
+        "section": "コード",
+        "duration": "コードスケルトン",
+        "notes": "左右を 7:5 で分け、左のコードは22px等幅フォント、右はチェックリスト、結論は全体の下に続けて配置します。",
+        "eyebrow": "05 · コードと操作のページ",
+        "subtitle": "コードを縮小して詰め込まず、要点だけに絞って番号付き手順と組み合わせます。",
+        "footer": "ブループリント テーマ例",
+        "caption": "src/sync/orders.ts",
+        "checks": [
+          "入口でバッチ構造を検証し、失敗時は明確なエラーを早めに返す。",
+          "書き込み前に冪等キーを確認し、重複処理による不整合を防ぐ。",
+          "ハイライト行は今回の重点だけに絞り、全面を塗りつぶさない。",
+          "成功ケースと失敗ケースの両方をテストデータで実行する。",
+          "ログ項目と戻り値の件数が一致するか出力を確認する。"
+        ],
+        "conclusionLabel": "操作のコツ",
+        "conclusion": "コード例は結論を支える最短経路だけにし、完全なソースは添付ファイルで配布します。"
+      },
+      "en": {
+        "title": "Pair dark code windows with light explanation areas",
+        "section": "Code",
+        "duration": "Code skeleton",
+        "notes": "Columns split 7:5. The code window uses 22px monospace, the right side lists checks, and the conclusion follows the two columns.",
+        "eyebrow": "05 · CODE & OPERATIONS",
+        "subtitle": "Never shrink code to force it in—trim to the critical path and pair it with numbered checks.",
+        "footer": "Engineering Blueprint sample",
+        "caption": "src/sync/orders.ts",
+        "checks": [
+          "Validate the batch at entry and fail fast with a specific error.",
+          "Require idempotency keys before writes to prevent duplicate side effects.",
+          "Highlight only the lines under discussion rather than washing the block in color.",
+          "Run one happy path and one failure path with local test data.",
+          "Confirm log fields and returned counts match the terminal output."
+        ],
+        "conclusionLabel": "Takeaway",
+        "conclusion": "Keep sample code down to the shortest path that proves the point; attach full source as a download."
+      }
+    },
+    "practice": {
+      "zh-CN": {
+        "title": "动手练习：把一个乱页改成蓝图骨架",
+        "section": "实践",
+        "duration": "实践页骨架",
+        "notes": "这一页显式传入 density=\"low\"，三张任务卡使用相同结构与图标容器，以编号和图标区分，不随机分配卡片颜色。",
+        "eyebrow": "06 · 实践与任务页",
+        "subtitle": "同组任务使用相同卡片结构，固定任务说明、预期收获和边界提示的位置。",
+        "footer": "工程蓝图主题示例",
+        "tasks": [
+          {
+            "badge": "TASK 01",
+            "title": "选定骨架",
+            "description": "从现有课件中挑一页标题、表格与结论挤在一起的页面，判断它的核心表达类型。",
+            "goal": "产出：明确它属于对比、流程还是代码骨架。"
+          },
+          {
+            "badge": "TASK 02",
+            "title": "收敛组件与色彩",
+            "description": "改用对应布局与内容组件，把随机颜色收敛为主蓝加最多一种功能色。",
+            "goal": "产出：同组卡片同色，图节点身份一致。"
+          },
+          {
+            "badge": "TASK 03",
+            "title": "检查密度与溢出",
+            "description": "保留 density=\"auto\" 或按判断指定，切换中、日、英检查换行和溢出警告。",
+            "goal": "产出：控制台无 [SlideCraft] 溢出警告。"
+          }
+        ],
+        "conclusionLabel": "完成标准",
+        "conclusion": "页面在没有手写颜色覆盖的情况下，依然层级清楚、留白自然、结论紧跟内容。"
+      },
+      "ja": {
+        "title": "演習：散らかったページをブループリントへ整える",
+        "section": "実践",
+        "duration": "実践スケルトン",
+        "notes": "density=\"low\" を明示指定。3つのタスクカードは同じ構造とアイコン枠を使い、番号とアイコンで区別します。",
+        "eyebrow": "06 · 実践タスクページ",
+        "subtitle": "同じグループのタスクは同じカード構造にし、説明・収穫・境界の位置を固定します。",
+        "footer": "ブループリント テーマ例",
+        "tasks": [
+          {
+            "badge": "TASK 01",
+            "title": "骨格を選ぶ",
+            "description": "見出し・表・結論が混雑している既存ページを1枚選び、伝えたい核心の種類を判断します。",
+            "goal": "成果物：比較・フロー・コードのどの骨格か決める。"
+          },
+          {
+            "badge": "TASK 02",
+            "title": "配色を収斂する",
+            "description": "対応するレイアウトとコンポーネントに置き換え、色を主青＋最大1色の機能色にまとめます。",
+            "goal": "成果物：カード色が揃い、ノードの意味が一貫している。"
+          },
+          {
+            "badge": "TASK 03",
+            "title": "密度と溢出を確認",
+            "description": "density=\"auto\" または指定値を確認し、中・日・英で折り返しと警告をチェックします。",
+            "goal": "成果物：コンソールに [SlideCraft] の警告が出ないこと。"
+          }
+        ],
+        "conclusionLabel": "完了条件",
+        "conclusion": "個別の色上書きなしでも、階層が明確で余白が自然、結論が内容に沿って読める状態にします。"
+      },
+      "en": {
+        "title": "Hands-on: turn a messy slide into a blueprint",
+        "section": "Practice",
+        "duration": "Practice skeleton",
+        "notes": "This page passes density=\"low\" explicitly. Task cards share one structure and icon container, differentiated by number and icon rather than color.",
+        "eyebrow": "06 · PRACTICE & TASKS",
+        "subtitle": "Peer tasks share card structure with fixed positions for description, outcome, and boundaries.",
+        "footer": "Engineering Blueprint sample",
+        "tasks": [
+          {
+            "badge": "TASK 01",
+            "title": "Pick a skeleton",
+            "description": "Find a crowded existing slide with headings, a table, and a conclusion, then name its core message type.",
+            "goal": "Outcome: classify it as comparison, flow, or code."
+          },
+          {
+            "badge": "TASK 02",
+            "title": "Converge colors",
+            "description": "Rebuild it with the matching layout and content components, limiting color to blue plus at most one functional tone.",
+            "goal": "Outcome: peer cards share color and node roles stay consistent."
+          },
+          {
+            "badge": "TASK 03",
+            "title": "Check density & overflow",
+            "description": "Keep density=\"auto\" or set it deliberately, then switch ZH, JA, and EN to inspect wrapping and warnings.",
+            "goal": "Outcome: zero [SlideCraft] overflow warnings in the console."
+          }
+        ],
+        "conclusionLabel": "Done when",
+        "conclusion": "The slide reads with clear hierarchy, natural whitespace, and a content-following conclusion—without local color overrides."
+      }
+    }
+  },
+  "messages": {
+    "zh-CN": {
+      "title": "工程蓝图主题示例",
+      "subtitle": "Engineering Blueprint 可选主题骨架与组件规范示例"
+    },
+    "ja": {
+      "title": "エンジニアリング・ブループリント テーマ例",
+      "subtitle": "Engineering Blueprint オプション・テーマのスケルトンとコンポーネント例"
+    },
+    "en": {
+      "title": "Engineering Blueprint Theme Sample",
+      "subtitle": "Page skeletons and component conventions for the optional Engineering Blueprint theme"
+    }
+  },
+  "allowChanges": []
+}

@@ -8,9 +8,9 @@ SlideCraft 的框架运行时、演示外壳、公共组件、主题样式与多
 
 - `.` 入口指向 `./src/index.ts`（内部引用 `.ts` 与 `.vue` 源文件）。
 - 修改 `packages/core/src/` 后，消费方 Vite 开发服务器或构建立即使用最新源码，无需先跑包构建。
-- 消费方必须使用 **Vite + `@vitejs/plugin-vue`**，并配置 `resolve.dedupe: ['vue']`（建议同时 `dedupe: ['@lucide/vue']`），保证 `vue` 只解析到消费方的一份运行时实例。
+- 消费方必须使用 **Vite + `@vitejs/plugin-vue`**，并配置 `resolve.dedupe: ['vue']`，保证 `vue` 只解析到消费方的一份运行时实例。独立 `file:` 外部课件只 dedupe `'vue'` 即可（`@lucide/vue` 是 core 的 dependency，由其真实 importer 位置解析；强 dedupe `'@lucide/vue'` 到外部消费方根目录在符号链接安装下反而可能解析失败）。
 - 样式通过 CSS 子路径或直接由 `createSlideCraftApp()` 自动导入；离线单文件构建请配合 `vite-plugin-singlefile` 与 `assetsInlineLimit: 100_000_000`。
-- QA 包模式（预构建或 QA CLI）见方案阶段 4 文档；core 本身不依赖 `@slidecraft/qa` 或 `playwright`。
+- QA 工具已抽离为独立的 Node 包 [`@slidecraft/qa`](../qa/README.md)（`slidecraft-qa` CLI）；core 本身不依赖、也不 import `@slidecraft/qa` 或 `playwright`，只在 `App.vue` / `LanguagePicker.vue` 保留 `data-slidecraft-canvas`、`data-slide-id`、`data-locales`、`data-default-locale`、`data-slide-count`、`data-action`、`data-locale` 等极少量稳定 DOM 契约属性。
 
 ## 安装与最小入口
 
@@ -34,7 +34,7 @@ import deck from './deck'
 createSlideCraftApp({ deck })
 ```
 
-完整可运行示例见仓库 `examples/external-minimal/`（独立 `npm install`，含 SVG 与 `?attachment`）。
+完整可运行的最小外部示例见仓库 `examples/external-minimal/`（独立 `npm install`，含 SVG 与 `?attachment`）；完整的 9 页三语言工程蓝图外部独立工程示例见 `examples/external-blueprint/`（含 blueprint 字阶 profile、测量基线与内容快照配置）。版本升级策略与破坏性变更迁移记录见 [`MIGRATION.md`](./MIGRATION.md)（迁移说明位置固定为本文件，不承诺升级零改动）。
 
 ## `package.json` exports 映射
 
@@ -61,7 +61,8 @@ import { attachmentLimits } from '@slidecraft/core/vite'
 export default defineConfig({
   base: './',
   plugins: [attachmentLimits(), vue(), viteSingleFile()],
-  resolve: { dedupe: ['vue', '@lucide/vue'] },
+  // 独立 file: 外部课件只 dedupe 'vue'：@lucide/vue 由 core 包位置解析，避免符号链接安装到仓库外时找不到包
+  resolve: { dedupe: ['vue'] },
   build: {
     assetsInlineLimit: 100_000_000,
     cssCodeSplit: false,

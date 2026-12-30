@@ -86,6 +86,7 @@ test('demo、blueprint 与外部示例只经公共入口消费 core，不深层�
     path.join(repoRoot, 'decks', 'demo'),
     path.join(repoRoot, 'decks', 'blueprint'),
     path.join(repoRoot, 'examples', 'external-minimal', 'src'),
+    path.join(repoRoot, 'examples', 'external-blueprint', 'src'),
   ]
   const allowedBare = new Set(['@slidecraft/core', 'vue', '@lucide/vue'])
   const violations = []

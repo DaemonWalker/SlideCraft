@@ -2,20 +2,29 @@
 
 ## 总体结构
 
-SlideCraft 是无后端的前端单页应用，仓库通过根 `package.json` 的 npm workspaces（`app`、`packages/*`、`decks/*`）统一管理依赖与 `package-lock.json`。运行时、组件、主题和 i18n 引擎属于 `@slidecraft/core`（`packages/core`，源码导出 `.ts` 与 `.vue`）；具体课件位于 `decks/*` 或独立外部目录；`app/` 只保留开发组装入口和组件展示站。
+SlideCraft 是无后端的前端单页应用，仓库通过根 `package.json` 的 npm workspaces（`app`、`packages/*`、`decks/*`）统一管理依赖与 `package-lock.json`。运行时、组件、主题和 i18n 引擎属于 `@slidecraft/core`（`packages/core`，源码导出 `.ts` 与 `.vue`）；Node 侧官方 QA CLI 属于独立的 `@slidecraft/qa`（`packages/qa`）；具体课件位于 `decks/*` 或独立外部目录；`app/` 只保留开发组装入口和组件展示站。
 
 依赖方向严格单向：
 
 ```text
 decks/demo、decks/blueprint、templates/slides、外部课件、app/src/showcase
-  └─ 只 import @slidecraft/core（公共入口）与 vue / @lucide/vue
+  └─ 只 import @slidecraft/core（公共入口）与 vue（构建辅助用 @slidecraft/core/vite）
 
 app/src/main.ts（开发组装层）
   ├─ 普通模式：按 ?deck=blueprint 选择 demoDeck / blueprintDeck -> createSlideCraftApp({ deck })
   └─ showcase 模式：动态 import('./showcase/ShowcaseApp.vue') -> createSlideCraftApp({ rootComponent: ShowcaseApp })
 
-@slidecraft/core ──X──> 不 import 任何 decks/*、app/、ShowcaseApp、packages/qa 或 Playwright
+@slidecraft/qa（Node-only，dependencies 含 playwright-core 与 sharp，bin: slidecraft-qa）
+  ├─ 内容与快照加载（content / snapshot / verify-snapshot）：Vite createServer + ssrLoadModule 加载解析后 deck（临时 server finally 关闭，不进浏览器 bundle）
+  ├─ 浏览器检查（visual[reduced-motion/typography/probes] / smoke / offline / probes）：chromium.launch 驱动本机 Edge，只通过 http:// / file:// URL 操作课件
+  ├─ 图像拼图（sheets）：sharp 直接拼接已有 visual 单页 PNG 与 SVG 标签图层到 .slidecraft-qa/sheets/，有缓存图时不启动浏览器
+  └─ moduleGraphGuard（@slidecraft/qa/module-graph）：仅被 vite.config.ts 在 Node 构建期引用
+
+@slidecraft/core ──X──> 不 import 任何 decks/*、app/、ShowcaseApp、packages/qa、@slidecraft/qa 或 Playwright
+生产 dist/index.html ──X──> 模块图与 HTML 特征字符串双重禁止 QA / Playwright / slidecraft.qa.config
 ```
+
+QA 与运行时的边界不依赖脆弱的“Tree Shaking 兜底”：QA 代码在浏览器产物模块图中直接不存在（`moduleGraphGuard` 在 `generateBundle` 读取 `this.getModuleIds()` 和 chunk `modules` 硬失败拦截），课件入口也不引用 `slidecraft.qa.config.ts`；core 仅输出少量静态 `data-*`/`data-action` 属性作为公开 DOM 契约。
 
 ```text
 DeckDefinition（id / theme? / defaultLocale? / locales? / messages / slides）
@@ -40,7 +49,7 @@ createSlideCraftApp({ deck })
 | `packages/core/src/index.ts` | core 公共 API 汇总出口（课件、模板、展示站唯一入口） |
 | `packages/core/src/vite.ts` | 子路径 `@slidecraft/core/vite` 导出：`attachmentLimits` 与 `AttachmentLimitsOptions`（Node/Vite 构建辅助） |
 | `packages/core/src/createSlideCraftApp.ts` | 加载 `global.css` 与 `engineering-blueprint.css`；传 `rootComponent` 时挂载自定义根组件，否则校验并 `registerDeckMessages(deck)` 后挂载 `App.vue`；不含 showcase 静态 import |
-| `packages/core/src/App.vue` | 组合演示外壳、导航、弹层和快捷键；只接收 `deck: DeckDefinition` prop |
+| `packages/core/src/App.vue` | 组合演示外壳、导航、弹层和快捷键；只接收 `deck: DeckDefinition` prop；外壳输出 `data-locales`、`data-default-locale`、`data-slide-count` 与按钮 `data-action` |
 | `packages/core/src/core/types.ts` | 定义 `Locale`、`MessageValue`、`LocaleMessages`、`SlideContent`、`SlideDefinition`、`DeckDefinition`、`DeckTheme`、`SlideDensity` |
 | `packages/core/src/core/define.ts` | `defineSlide()`、`defineDeck()` 泛型辅助函数（保留 `content` 字面类型推导） |
 | `packages/core/src/core/useDeck.ts` | 当前页状态、边界约束、Hash 和文档标题（标题由调用方传入 getter） |
@@ -61,13 +70,25 @@ createSlideCraftApp({ deck })
 | `decks/demo/` | 默认示例课件 workspace 包 `slidecraft-deck-demo`：`package.json`、`index.ts`、`messages.ts`、`assets/` 与 `slides/<id>/{Slide.vue,index.ts}`，只从 `@slidecraft/core` 导入框架 |
 | `decks/blueprint/` | 工程蓝图可选主题示例课件（`slidecraft-deck-blueprint`，`theme: 'engineering-blueprint'`，同样只从 `@slidecraft/core` 导入） |
 | `templates/slides/` | 7 个可复制公共 Vue SFC 模板、同名 `.ts` `defineSlide` 示例及 `index.ts`（`templateExampleDeck`）；纳入 `app/tsconfig.json` 类型检查并由 `templates.test.mjs` 编译渲染 |
-| `examples/external-minimal/` | 独立于根 workspaces 的外部最小课件，通过 `file:../../packages/core` 真实安装与单文件构建 |
+| `examples/external-minimal/` | 独立于根 workspaces 的外部最小课件，通过 `file:../../packages/core` 与 `file:../../packages/qa` 真实安装，含全套 `check*` npm scripts、`moduleGraphGuard()`、独立 `AGENTS.md` 与 README |
+| `examples/external-blueprint/` | 独立于根 workspaces 的 9 页三语言蓝图外置课件（内容复制自 `decks/blueprint` 并自动核对一致），自带 `package-lock.json`、`slidecraft.qa.config.ts`（启用蓝图 typography profile、probes 与 snapshot）、提交的 `qa-baseline.json` 与 `qa-snapshot.json`、独立 AGENTS/README，用于 `file:` 安装与上游版本升级演练 |
+| `packages/core/MIGRATION.md` | `@slidecraft/core` SemVer 约定与破坏性变更迁移记录固定位置（并记录在 `external-blueprint` 实测的升级/回退演练数据） |
 | `app/src/main.ts` | 开发组装层：按 `import.meta.env.MODE` 选择展示站（动态导入）或按 `?deck=blueprint` 选择 `demoDeck`／`blueprintDeck` |
 | `app/src/showcase/` | 组件目录、真实示例（导入 `@slidecraft/core`）、搜索、API 与 Pages 展示界面，及展示站自用资源 `assets/` |
-| `app/scripts/content-check.mjs` | `check:content` 可复用核心模块（Vite `ssrLoadModule` 加载入口＋纯数据校验），从 `@slidecraft/core/vite` 导入 `attachmentLimits` |
-| `app/scripts/check-content.mjs` | `check:content` CLI（`--entry` 可重复；默认检查 demo 与 blueprint 两个入口，非零退出码） |
-| `app/scripts/module-graph-guard.ts` | `findForbiddenModules` 纯策略函数与 Rollup 插件 `moduleGraphGuard`（检查 `this.getModuleIds()` 与 `chunk.modules`） |
-| `app/vite.config.ts` | `base: './'`、`resolve.dedupe: ['vue', '@lucide/vue']`、单文件内嵌和模块图守卫插件 |
+| `packages/qa/package.json` / `bin/slidecraft-qa.mjs` | `@slidecraft/qa` 清单（`dependencies` 含 `playwright-core` 与 `sharp`、optional peers、exports `./content` / `./module-graph`、`files` 覆盖 `bin`/`src`/`templates`）与可直接 Node 执行的 bin（无需预编译 dist） |
+| `packages/qa/src/lifecycle.ts` / `server.ts` / `browser.ts` | 统一会话与 `finally` 资源清理、可重复幂等 `cleanup()`、`SIGINT`/`SIGTERM` 信号处理与超时非零兜底；Vite `createServer`（系统分配端口、`hmr:false`、摘除 Vite 自带 `process.exit` 信号/stdin 钩子）；Edge `msedge` channel / 显式路径启动（关闭 Playwright 自带 `handleSIG*`）与 `--base-url` 可达性探测 |
+| `packages/qa/src/reporter.ts` / `settle.ts` / `metrics.ts` | `QaReporter`（error/warning/info、规则 severity 映射、通过/失败/异常均写 `report.json` 与精简终端摘要）；共用 `settlePage()`；逻辑坐标 `toLogicalRect` 与去重 DOM 越界测量 |
+| `packages/qa/src/content-check.ts` / `module-graph.ts` | 迁移后的 `checkDeckContent` / `validateDeckDefinition`（经 Vite SSR 加载与校验）；`findForbiddenModules` / `moduleGraphGuard` / `findForbiddenHtmlMarkers` |
+| `packages/qa/src/commands/` | `content`、`visual`（含独立 `reduced-motion` pass，及配置开启的 `typography` pass 和 `probes` 比较）、`smoke`（语义断言弹层/语言选择器、图片预览 Escape+按钮+焦点归还、CDP 触屏滑动）、`offline`（`file://` + `offline:true` 零 TCP 监听）、`sheets`（sharp 缩略拼图 + `sheets.json`，默认不随 visual 运行）、`probes`（测量基线比较/显式更新）、`snapshot` / `verify-snapshot`（内容与页序保真） |
+| `packages/qa/src/typography.ts` | `collectTypographyFindingsInBrowser`（可见元素直属文本字重/逻辑字号扫描、异常与相同文本去重）与可选 `engineeringBlueprintTypographyProfile`（允许字重 400/600/700/800、minFontSize 20、18px 语义标签/页脚/编号 exceptions） |
+| `packages/qa/src/probes.ts` | 声明式探针测量（`toLogicalRect` 同公式逻辑坐标、`spacing` 间距计算）、JSON 基线原子读写与容差比较；只有 `--update-baseline` 写文件且测量失败时拒绝写入 |
+| `packages/qa/src/snapshot.ts` | 快照数据结构构建（页 ID 顺序、`content`、`messages`、`__file` 组件标识）、结构化递归 diff 与 `allowChanges` dot-path（`*`/`**` + 前缀段匹配）匹配器 |
+| `packages/qa/src/config.ts` | 用 Vite `loadConfigFromFile` 在 Node 侧加载 `slidecraft.qa.config.ts`（`locales`、`rules`、`reducedMotion`/`domOverflow`、`typography`、`probes`/`baselineFile`/`probeTolerancePx`、`snapshot`、`sheets`、`edgePath`、`settleTimeoutMs`） |
+| `packages/qa/fixtures/` / `templates/AGENTS.md` | `zh-only`（中文单语＋固定英文＋负向 `?case=` 探针）与 `partial-en`（英文可选字段回退）两个最小课件夹具；§12 11 条独立课件 AI 协作规则模板 |
+| `app/scripts/content-check.mjs` | 兼容包装：`export * from '@slidecraft/qa/content'` |
+| `app/scripts/check-content.mjs` | 兼容 CLI：委托 `@slidecraft/qa/content` 的 `runContentCli`（保留 `--entry` 可重复与非零退出） |
+| `app/scripts/module-graph-guard.ts` | 兼容再导出 `@slidecraft/qa/module-graph` 的 `findForbiddenModules` 与 `moduleGraphGuard` |
+| `app/vite.config.ts` | `base: './'`、`resolve.dedupe: ['vue', '@lucide/vue']`（workspace 内部根目录 hoisting 保证）、单文件内嵌和 `moduleGraphGuard()` |
 | `app/tests/` | `node:test` 内容检查/回退、包边界与真实构建模块图、模板编译渲染自动化测试 |
 
 ## 课件数据与渲染
@@ -131,7 +152,7 @@ scale = Math.max(0.01, Math.min(
 - 监听 `hashchange`，支持外部修改 Hash 后同步页面。
 - 浏览器标题由两位页码、当前页标题和课件标题组成，语言切换后会更新。
 
-键盘、按钮、总览和触屏手势都复用同一组导航方法。图片预览等原生 `dialog` 打开时，页面级快捷键会让位于弹层交互。
+键盘、按钮、总览和触屏手势都复用同一组导航方法。`App.vue` 在 `<main class="deck-stage">` 上注册被动 `touchstart`/`touchend`：单指滑动满足 `|deltaX| > 60` 且 `|deltaX| > |deltaY| * 1.3` 时触发 `next()`/`previous()`；`smoke` 用独立 `hasTouch` Context 的 CDP `Input.dispatchTouchEvent` 对该处理器做正反向与阈值验证。图片预览等原生 `dialog` 打开时，页面级快捷键会让位于弹层交互；`ImageFigure` 的预览打开后焦点进入原生 `<dialog>`，关闭（Escape/关闭按钮/遮罩）时在 `close` 事件将焦点归还触发按钮，`smoke` 对此做真实语义断言。多屏 Window Management 权限、双屏同步、真实副屏弹窗和用户激活限制仍保留人工验收。
 
 ## 演讲者模式与多屏同步
 
@@ -171,6 +192,16 @@ scale = Math.max(0.01, Math.min(
 
 回退规则分两层：框架界面 `app.*` 与展示站 `showcase.*` 字符串缺失时回退到 `'zh-CN'`；课件正文（`useSlideI18n`）和课件元数据（`useDeckContent`）回退到当前课件的 `defaultLocale`（默认 `'zh-CN'`），而不是写死中文。本地存储不可用不会阻止语言切换。详见[多语言](internationalization.md)。
 
+## QA 读取的运行时最小 DOM 契约
+
+`@slidecraft/qa` 不依赖任何运行时 Bridge 或注入式全局钩子，只读取 core 公开输出并模拟真实用户输入：
+
+- 画布：`[data-slidecraft-canvas]`；页组件根上的 `data-slide-id` 由 `DeckSlide` 属性透传输出。
+- 课件元数据：`.app-shell` 上的 `data-locales`（`deck.locales ?? [deck.defaultLocale]`，逗号分隔）、`data-default-locale`、`data-slide-count`；页码计数器 `.slide-counter[data-testid="slide-counter"]` 辅助确认 Vue 已渲染目标页索引。
+- 外壳按钮：`button[data-action="overview|notes|fullscreen|help|previous|next"]`（与语言无关，不依赖随语言变化的按钮文字定位）。
+- 语言：`<html lang>`、`localStorage` 的 `slidecraft-locale`（`try/catch` 容错）以及 `LanguagePicker` 的 `role="combobox"` / `aria-expanded` / `aria-activedescendant` 和选项 `data-locale`。巡检优先为每个语言创建干净 `Context` 预置存储语言并校验 `<html lang>`，不一致时回退到真实 `LanguagePicker` UI 点击切换；不添加 QA Bridge。
+- 视觉拍摄只注入运行时 `<style>` 覆盖外壳行布局与画布 `transform`，不修改 core 全局样式文件，也不进入源码。
+
 ## 单文件构建
 
 `app/vite.config.ts` 使用 `vite-plugin-singlefile`，并设置：
@@ -178,6 +209,6 @@ scale = Math.max(0.01, Math.min(
 - `base: './'`：生成相对资源路径。
 - `resolve.dedupe: ['vue', '@lucide/vue']`：保证源码导出的 core 与消费方共享单一 Vue 运行时实例。
 - `assetsInlineLimit: 100_000_000`、`cssCodeSplit: false`、`inlineDynamicImports: true`：内嵌构建资源并合并产物。
-- 插件链 `[attachmentLimits(), vue(), viteSingleFile(), moduleGraphGuard()]`：处理 `?attachment`、编译 core 与课件的 `.vue` 源码、内嵌单文件，并在 `generateBundle` 读取 `this.getModuleIds()` 与 chunk `modules` 拒绝 QA／Playwright 和普通构建下的 `src/showcase/` 模块。
+- 插件链 `[attachmentLimits(), vue(), viteSingleFile(), moduleGraphGuard()]`：处理 `?attachment`、编译 core 与课件的 `.vue` 源码、内嵌单文件，并在 `generateBundle` 读取 `this.getModuleIds()` 与 chunk `modules` 拒绝 QA／Playwright／QA 配置和普通构建下的 `src/showcase/` 模块，同时检查 HTML 产物不含 QA Bridge／Playwright 特征字符串。
 
 构建结果写入 `app/dist/index.html`。该交付方式要求课件资源在构建时导入，不能依赖运行时读取本地文件。详见[构建与交付](deployment.md)。

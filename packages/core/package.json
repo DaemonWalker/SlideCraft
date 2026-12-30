@@ -11,7 +11,8 @@
   },
   "files": [
     "src",
-    "README.md"
+    "README.md",
+    "MIGRATION.md"
   ],
   "scripts": {
     "typecheck": "vue-tsc --noEmit -p tsconfig.json"

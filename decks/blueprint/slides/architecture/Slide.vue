@@ -55,7 +55,7 @@ const notes = computed(() => tm<NoteItem[]>('noteItems'))
     />
     <ol class="arch-notes">
       <li v-for="(note, index) in notes" :key="note.title">
-        <span class="arch-notes__index">{{ String(index + 1).padStart(2, '0') }}</span>
+        <span class="arch-notes__index" data-font-size-exception>{{ String(index + 1).padStart(2, '0') }}</span>
         <strong>{{ note.title }}</strong>
         <span class="arch-notes__body">{{ note.body }}</span>
       </li>

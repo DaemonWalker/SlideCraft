@@ -1,0 +1,66 @@
+import { defineSlide } from '@slidecraft/core'
+import SlideComponent from './Slide.vue'
+
+export default defineSlide({
+  id: 'code',
+  component: SlideComponent,
+  content: {
+    'zh-CN': {
+      title: '代码页保持深色窗口与浅色解释区的分工',
+      section: '代码',
+      duration: '代码页骨架',
+      notes: '左右按 7:5 分配宽度，左侧深色代码窗口使用 22px 等宽字体，右侧是操作检查清单，结论条放在整体下方并跟随内容。',
+      eyebrow: '05 · 代码与操作页',
+      subtitle: '代码不缩字号硬塞，先裁剪示例到关键路径，再配编号检查项。',
+      footer: '工程蓝图主题示例',
+      caption: 'src/sync/orders.ts',
+      checks: [
+        '入口先校验批次结构，失败时尽早抛出明确错误。',
+        '写库前强制检查幂等键，避免重复消费产生脏数据。',
+        '高亮行只标当前讲解重点，不整页铺满高亮色。',
+        '在本地用测试数据跑通一次成功与一次失败路径。',
+        '对照终端输出确认日志字段与返回计数一致。',
+      ],
+      conclusionLabel: '操作要领',
+      conclusion: '示例代码只保留支撑结论的最短路径，完整源码作为附件下载。',
+    },
+    ja: {
+      title: 'ダークなコード領域と明るい解説領域を使い分ける',
+      section: 'コード',
+      duration: 'コードスケルトン',
+      notes: '左右を 7:5 で分け、左のコードは22px等幅フォント、右はチェックリスト、結論は全体の下に続けて配置します。',
+      eyebrow: '05 · コードと操作のページ',
+      subtitle: 'コードを縮小して詰め込まず、要点だけに絞って番号付き手順と組み合わせます。',
+      footer: 'ブループリント テーマ例',
+      caption: 'src/sync/orders.ts',
+      checks: [
+        '入口でバッチ構造を検証し、失敗時は明確なエラーを早めに返す。',
+        '書き込み前に冪等キーを確認し、重複処理による不整合を防ぐ。',
+        'ハイライト行は今回の重点だけに絞り、全面を塗りつぶさない。',
+        '成功ケースと失敗ケースの両方をテストデータで実行する。',
+        'ログ項目と戻り値の件数が一致するか出力を確認する。',
+      ],
+      conclusionLabel: '操作のコツ',
+      conclusion: 'コード例は結論を支える最短経路だけにし、完全なソースは添付ファイルで配布します。',
+    },
+    en: {
+      title: 'Pair dark code windows with light explanation areas',
+      section: 'Code',
+      duration: 'Code skeleton',
+      notes: 'Columns split 7:5. The code window uses 22px monospace, the right side lists checks, and the conclusion follows the two columns.',
+      eyebrow: '05 · CODE & OPERATIONS',
+      subtitle: 'Never shrink code to force it in—trim to the critical path and pair it with numbered checks.',
+      footer: 'Engineering Blueprint sample',
+      caption: 'src/sync/orders.ts',
+      checks: [
+        'Validate the batch at entry and fail fast with a specific error.',
+        'Require idempotency keys before writes to prevent duplicate side effects.',
+        'Highlight only the lines under discussion rather than washing the block in color.',
+        'Run one happy path and one failure path with local test data.',
+        'Confirm log fields and returned counts match the terminal output.',
+      ],
+      conclusionLabel: 'Takeaway',
+      conclusion: 'Keep sample code down to the shortest path that proves the point; attach full source as a download.',
+    },
+  },
+})

@@ -70,6 +70,10 @@ const presenterStarting = ref(false)
 const audienceConnected = ref(false)
 const nextSlide = computed(() => props.deck.slides[currentIndex.value + 1])
 const overlay = ref<Overlay>(null)
+const defaultLocale = computed(() => props.deck.defaultLocale ?? 'zh-CN')
+const deckLocales = computed(() => (
+  props.deck.locales?.length ? props.deck.locales : [defaultLocale.value]
+))
 const dialog = ref<HTMLDialogElement>()
 const isFullscreen = ref(false)
 const toastMessage = ref('')
@@ -500,7 +504,14 @@ onUnmounted(() => {
     @next="next"
     @exit="closePresenterWindow(true)"
   />
-  <div v-else class="app-shell" :class="{ 'app-shell--fullscreen': isFullscreen }">
+  <div
+    v-else
+    class="app-shell"
+    :class="{ 'app-shell--fullscreen': isFullscreen }"
+    :data-locales="deckLocales.join(',')"
+    :data-default-locale="defaultLocale"
+    :data-slide-count="deck.slides.length"
+  >
     <header class="toolbar" :aria-label="t('app.toolbarLabel')">
       <div class="brand">
         <span class="brand__mark" aria-hidden="true"><Presentation :size="25" /></span>
@@ -510,10 +521,10 @@ onUnmounted(() => {
       </div>
       <nav class="toolbar__actions" :aria-label="t('app.toolsLabel')">
         <LanguagePicker />
-        <button class="tool-button" type="button" :title="`${t('app.overview')}（O）`" @click="openOverlay('overview')">
+        <button class="tool-button" data-action="overview" type="button" :title="`${t('app.overview')}（O）`" @click="openOverlay('overview')">
           <Grid2X2 :size="19" /><span>{{ t('app.overview') }}</span>
         </button>
-        <button class="tool-button" type="button" :title="`${t('app.notesTitle')}（N）`" @click="openOverlay('notes')">
+        <button class="tool-button" data-action="notes" type="button" :title="`${t('app.notesTitle')}（N）`" @click="openOverlay('notes')">
           <NotebookText :size="19" /><span>{{ t('app.notes') }}</span>
         </button>
         <button
@@ -526,10 +537,10 @@ onUnmounted(() => {
         >
           <Presentation :size="19" /><span>{{ t('app.presenter.mode') }}</span>
         </button>
-        <button class="tool-button" type="button" :title="`${t('app.fullscreen')}（F）`" @click="toggleFullscreen">
+        <button class="tool-button" data-action="fullscreen" type="button" :title="`${t('app.fullscreen')}（F）`" @click="toggleFullscreen">
           <Maximize2 :size="19" /><span>{{ t('app.fullscreen') }}</span>
         </button>
-        <button class="tool-button tool-button--icon" type="button" :aria-label="t('app.help')" :title="`${t('app.help')}（?）`" @click="openOverlay('help')">
+        <button class="tool-button tool-button--icon" data-action="help" type="button" :aria-label="t('app.help')" :title="`${t('app.help')}（?）`" @click="openOverlay('help')">
           <CircleHelp :size="20" />
         </button>
       </nav>
@@ -553,11 +564,11 @@ onUnmounted(() => {
         <span>{{ slideDuration(currentSlide) }}</span>
       </div>
       <div class="navigation__controls">
-        <button class="nav-button" type="button" :aria-label="t('app.previous')" :title="`${t('app.previous')}（←）`" :disabled="!canGoPrevious" @click="previous">
+        <button class="nav-button" data-action="previous" type="button" :aria-label="t('app.previous')" :title="`${t('app.previous')}（←）`" :disabled="!canGoPrevious" @click="previous">
           <ChevronLeft :size="23" />
         </button>
-        <span class="slide-counter"><strong>{{ currentIndex + 1 }}</strong><span>/</span>{{ deck.slides.length }}</span>
-        <button class="nav-button nav-button--primary" type="button" :aria-label="t('app.next')" :title="`${t('app.next')}（→ / Space）`" :disabled="!canGoNext" @click="next">
+        <span class="slide-counter" data-testid="slide-counter"><strong>{{ currentIndex + 1 }}</strong><span>/</span>{{ deck.slides.length }}</span>
+        <button class="nav-button nav-button--primary" data-action="next" type="button" :aria-label="t('app.next')" :title="`${t('app.next')}（→ / Space）`" :disabled="!canGoNext" @click="next">
           <ChevronRight :size="23" />
         </button>
       </div>

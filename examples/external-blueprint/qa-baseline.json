@@ -1,0 +1,490 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-30T12:04:35.386Z",
+  "tolerancePx": 2,
+  "entries": {
+    "zh-CN#2:agenda:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "agenda",
+      "pageIndex": 2,
+      "locale": "zh-CN",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "zh-CN#2:agenda:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "agenda",
+      "pageIndex": 2,
+      "locale": "zh-CN",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "zh-CN#4:concept:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "concept",
+      "pageIndex": 4,
+      "locale": "zh-CN",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "zh-CN#4:concept:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "concept",
+      "pageIndex": 4,
+      "locale": "zh-CN",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "zh-CN#5:architecture:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "architecture",
+      "pageIndex": 5,
+      "locale": "zh-CN",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "zh-CN#5:architecture:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "architecture",
+      "pageIndex": 5,
+      "locale": "zh-CN",
+      "values": {
+        "top": 188.39,
+        "spacing": 32
+      }
+    },
+    "zh-CN#6:comparison:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "comparison",
+      "pageIndex": 6,
+      "locale": "zh-CN",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "zh-CN#6:comparison:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "comparison",
+      "pageIndex": 6,
+      "locale": "zh-CN",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "zh-CN#7:data:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "data",
+      "pageIndex": 7,
+      "locale": "zh-CN",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "zh-CN#7:data:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "data",
+      "pageIndex": 7,
+      "locale": "zh-CN",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "zh-CN#8:code:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "code",
+      "pageIndex": 8,
+      "locale": "zh-CN",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "zh-CN#8:code:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "code",
+      "pageIndex": 8,
+      "locale": "zh-CN",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "zh-CN#9:practice:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "practice",
+      "pageIndex": 9,
+      "locale": "zh-CN",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "zh-CN#9:practice:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "practice",
+      "pageIndex": 9,
+      "locale": "zh-CN",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "ja#2:agenda:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "agenda",
+      "pageIndex": 2,
+      "locale": "ja",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "ja#2:agenda:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "agenda",
+      "pageIndex": 2,
+      "locale": "ja",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "ja#4:concept:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "concept",
+      "pageIndex": 4,
+      "locale": "ja",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "ja#4:concept:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "concept",
+      "pageIndex": 4,
+      "locale": "ja",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "ja#5:architecture:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "architecture",
+      "pageIndex": 5,
+      "locale": "ja",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "ja#5:architecture:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "architecture",
+      "pageIndex": 5,
+      "locale": "ja",
+      "values": {
+        "top": 188.39,
+        "spacing": 32
+      }
+    },
+    "ja#6:comparison:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "comparison",
+      "pageIndex": 6,
+      "locale": "ja",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "ja#6:comparison:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "comparison",
+      "pageIndex": 6,
+      "locale": "ja",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "ja#7:data:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "data",
+      "pageIndex": 7,
+      "locale": "ja",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "ja#7:data:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "data",
+      "pageIndex": 7,
+      "locale": "ja",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "ja#8:code:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "code",
+      "pageIndex": 8,
+      "locale": "ja",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "ja#8:code:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "code",
+      "pageIndex": 8,
+      "locale": "ja",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "ja#9:practice:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "practice",
+      "pageIndex": 9,
+      "locale": "ja",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "ja#9:practice:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "practice",
+      "pageIndex": 9,
+      "locale": "ja",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "en#2:agenda:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "agenda",
+      "pageIndex": 2,
+      "locale": "en",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "en#2:agenda:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "agenda",
+      "pageIndex": 2,
+      "locale": "en",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "en#4:concept:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "concept",
+      "pageIndex": 4,
+      "locale": "en",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "en#4:concept:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "concept",
+      "pageIndex": 4,
+      "locale": "en",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "en#5:architecture:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "architecture",
+      "pageIndex": 5,
+      "locale": "en",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "en#5:architecture:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "architecture",
+      "pageIndex": 5,
+      "locale": "en",
+      "values": {
+        "top": 188.39,
+        "spacing": 32
+      }
+    },
+    "en#6:comparison:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "comparison",
+      "pageIndex": 6,
+      "locale": "en",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "en#6:comparison:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "comparison",
+      "pageIndex": 6,
+      "locale": "en",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "en#7:data:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "data",
+      "pageIndex": 7,
+      "locale": "en",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "en#7:data:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "data",
+      "pageIndex": 7,
+      "locale": "en",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "en#8:code:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "code",
+      "pageIndex": 8,
+      "locale": "en",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "en#8:code:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "code",
+      "pageIndex": 8,
+      "locale": "en",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    },
+    "en#9:practice:slide-title-position": {
+      "probe": "slide-title-position",
+      "selector": ".slide__title",
+      "pageId": "practice",
+      "pageIndex": 9,
+      "locale": "en",
+      "values": {
+        "top": 98.8,
+        "left": 80,
+        "width": 1640
+      }
+    },
+    "en#9:practice:content-to-title-gap": {
+      "probe": "content-to-title-gap",
+      "selector": ".slide__content",
+      "pageId": "practice",
+      "pageIndex": 9,
+      "locale": "en",
+      "values": {
+        "top": 233.39,
+        "spacing": 77
+      }
+    }
+  }
+}

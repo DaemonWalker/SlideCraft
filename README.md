@@ -18,7 +18,7 @@
 
 ## 快速开始
 
-环境要求：**Node.js 22.18 及以上（推荐 Node.js 24，本仓库在 Node 24.21 验证）**。`check:content` 和 `@slidecraft/core/vite` 的 Node 原生加载依赖类型擦除；npm 使用根目录 workspaces 统一管理依赖。
+环境要求：**Node.js 22.18 及以上（推荐 Node.js 24；仓库在 Node 24.21 及本阶段 Windows 实测的 Node v26.15.0 验证）**。`check:content` 和 `@slidecraft/core/vite` 的 Node 原生加载依赖类型擦除；npm 使用根目录 workspaces 统一管理依赖。
 
 在**仓库根目录**安装依赖并启动开发预览：
 
@@ -84,19 +84,23 @@ npm run build:pages           # 根目录转发到 app：typecheck + vite build 
 .
 ├─ package.json                  # private npm workspaces 根（workspaces: app、packages/*、decks/*）与 package-lock.json
 ├─ packages/
-│  └─ core/                      # @slidecraft/core（0.1.0，源码导出）
-│     ├─ package.json            # exports: "." -> ./src/index.ts；"./vite" -> ./src/vite.ts；两个样式子路径
-│     └─ src/
-│        ├─ index.ts             # 公共 API 唯一汇总出口
-│        ├─ vite.ts              # attachmentLimits 构建辅助导出（Node/Vite 侧）
-│        ├─ createSlideCraftApp.ts # 加载样式、注册课件消息并挂载 App.vue（支持可选 rootComponent）
-│        ├─ App.vue              # 演示外壳（只接收 deck prop，不 import 课件或 showcase）
-│        ├─ core/                # types、define、Slide、SlideViewport、presenter、演讲者/观众视图等
-│        ├─ components/          # 布局、内容与 LanguagePicker
-│        ├─ runtime/             # DeckSlide 包装器、useSlideI18n、页面上下文
-│        ├─ i18n/                # 框架字典 app/showcase、decks 运行时注册根、回退与持久化（含 SSR 守卫）
-│        └─ styles/              # global.css 与 themes/engineering-blueprint.css
-│  # 注：packages/qa（@slidecraft/qa）为方案阶段 4 预留位置，本阶段尚未创建
+│  ├─ core/                      # @slidecraft/core（0.1.0，源码导出）
+│  │  ├─ package.json            # exports: "." -> ./src/index.ts；"./vite" -> ./src/vite.ts；两个样式子路径
+│  │  └─ src/
+│  │     ├─ index.ts             # 公共 API 唯一汇总出口
+│  │     ├─ vite.ts              # attachmentLimits 构建辅助导出（Node/Vite 侧）
+│  │     ├─ createSlideCraftApp.ts # 加载样式、注册课件消息并挂载 App.vue（支持可选 rootComponent）
+│  │     ├─ App.vue              # 演示外壳（只接收 deck prop，不 import 课件或 showcase）
+│  │     ├─ core/                # types、define、Slide、SlideViewport、presenter、演讲者/观众视图等
+│  │     ├─ components/          # 布局、内容与 LanguagePicker
+│  │     ├─ runtime/             # DeckSlide 包装器、useSlideI18n、页面上下文
+│  │     ├─ i18n/                # 框架字典 app/showcase、decks 运行时注册根、回退与持久化（含 SSR 守卫）
+│  │     └─ styles/              # global.css 与 themes/engineering-blueprint.css
+│  └─ qa/                        # @slidecraft/qa（Node-only QA CLI，bin: slidecraft-qa；dependencies: playwright-core、sharp）
+│     ├─ bin/slidecraft-qa.mjs   # 可直接 Node 执行入口（无需预编译 dist）
+│     ├─ src/                    # 生命周期/报告器/settlePage、content/visual/smoke/offline + sheets/probes/snapshot/verify-snapshot、typography.ts、module-graph
+│     ├─ fixtures/               # zh-only 与 partial-en 最小课件测试夹具
+│     └─ templates/AGENTS.md     # 可复制到独立课件的 AGENTS.md 模板（§12 全部 11 条）
 ├─ decks/
 │  ├─ demo/                      # slidecraft-deck-demo，默认示例（assets/ + messages.ts + slides/<id>/{Slide.vue,index.ts}）
 │  └─ blueprint/                 # slidecraft-deck-blueprint，工程蓝图示例（theme: 'engineering-blueprint'）
@@ -106,11 +110,12 @@ npm run build:pages           # 根目录转发到 app：typecheck + vite build 
 │  ├─ src/
 │  │  ├─ main.ts                 # 开发组装层：showcase 模式动态导入展示站；普通模式按 ?deck=blueprint 选课件
 │  │  └─ showcase/               # ShowcaseApp、ComponentExample、catalog 与展示站自用资源
-│  ├─ scripts/                   # content-check.mjs、check-content.mjs、module-graph-guard.ts
+│  ├─ scripts/                   # content-check.mjs、check-content.mjs、module-graph-guard.ts（均为 @slidecraft/qa 兼容包装/再导出）
 │  ├─ tests/                     # node:test 内容、边界、模块图与模板测试
 │  └─ dist/                      # 构建输出（已 gitignore）
 ├─ examples/
-│  └─ external-minimal/          # 不加入根 workspaces 的独立外部课件示例，真实用 "file:../../packages/core" 安装
+│  ├─ external-minimal/          # 不加入根 workspaces 的独立最小外部课件示例，真实用 "file:../../packages/core" 安装
+│  └─ external-blueprint/        # 不加入根 workspaces 的 9 页三语言蓝图外置独立工程（含 P1 profile/基线/快照与升级演练文档）
 └─ docs/                         # 使用、开发与方案文档
 ```
 
@@ -119,15 +124,48 @@ npm run build:pages           # 根目录转发到 app：typecheck + vite build 
 ```text
 decks/*、app/src/showcase、templates、外部课件 ──> @slidecraft/core（公共入口）
 app/src/main.ts（开发组装层） ──> decks/demo、decks/blueprint、@slidecraft/core、showcase/ShowcaseApp.vue
+@slidecraft/qa（Node-only） ──X──> 不 import core 运行时；只通过 http:// / file:// URL 在 Edge 中操作课件（仅模块图守卫供 vite.config.ts 使用）
 @slidecraft/core ──X──> 禁止反向依赖 decks、app、ShowcaseApp、@slidecraft/qa、Playwright
 ```
 
 ### core 导出与消费约定
 
-- `@slidecraft/core` 当前为**源码导出**（导出 `.ts` 与 `.vue` 源文件），修改源码即时生效，没有预构建 `dist`；QA 包模式另见后续阶段 4 文档。
-- 消费方 Vite 必须配置 `@vitejs/plugin-vue` 与 `resolve: { dedupe: ['vue', '@lucide/vue'] }`（至少 `dedupe: ['vue']`），保证单 Vue 实例。详见 [packages/core/README.md](packages/core/README.md)。
+- `@slidecraft/core` 当前为**源码导出**（导出 `.ts` 与 `.vue` 源文件），修改源码即时生效，没有预构建 `dist`；`@slidecraft/qa` 同样直接执行 Node 原生可加载的 `.ts`/`.mjs` 源码，通过 `file:` 安装后即可运行，无需先构建 QA `dist`。
+- 消费方 Vite 必须配置 `@vitejs/plugin-vue` 与 `resolve: { dedupe: ['vue'] }`，保证单 Vue 实例；独立 `file:` 外部课件只 dedupe `'vue'`，不强 dedupe `'@lucide/vue'`（详见 `examples/external-minimal/README.md`）。详见 [packages/core/README.md](packages/core/README.md)。
 - 构建辅助函数 `attachmentLimits` 从子路径 `@slidecraft/core/vite` 导入，外部课件无需深引 `app/` 内部文件。
-- `packages/qa`（`@slidecraft/qa`）与 Playwright 属于阶段 4 范围，只在 Node 运行；普通课件构建已配置 Rollup 模块图守卫（`app/scripts/module-graph-guard.ts`）禁止 QA、Playwright、QA 配置以及普通构建下的 `src/showcase/` 模块混入产物。
+- `packages/qa`（`@slidecraft/qa`）与 Playwright 只在 Node 运行；`vite.config.ts` 通过 `moduleGraphGuard()`（来自 `@slidecraft/qa/module-graph`，`app/scripts/module-graph-guard.ts` 兼容再导出）禁止 QA、Playwright、QA 配置以及普通构建下的 `src/showcase/` 模块混入产物。
+
+## 官方 QA（`@slidecraft/qa`）快速开始
+
+QA 使用 `playwright-core` 驱动本机 **Microsoft Edge**（无需下载浏览器；支持 `--edge-path` 或 `SLIDECRAFT_EDGE_PATH` 指定路径），要求 Node 22.18+。安装根 workspaces 依赖后，无需手动预启 `npm run dev`（QA 在自身 Node 进程内用 Vite Node API 起临时服务器，系统分配空闲端口，结束后自动关闭）：
+
+```bash
+npm run check                 # typecheck（core+app+templates+qa）+ check:content（demo+blueprint）
+npm run check:content         # slidecraft-qa content
+npm run check:visual          # 1920×1080 画布截图 + 溢出/异常/图片检查 + reduced-motion pass
+npm run check:smoke           # 框架交互冒烟（键盘/Hash、弹层、全屏、小视口、语言选择器、图片预览 Escape/按钮与焦点归还、CDP 触屏滑动）
+npm run check:offline         # 先普通 build（app/dist/index.html），再 file:// + offline:true 断网检查
+npm test                      # 原 app 测试 + packages/qa 全部正向/负向/进程/P1 测试
+
+# 阶段 5 P1 命令（按需显式运行；sheets 不被 check:visual 默认调用）：
+npx slidecraft-qa sheets                                   # 用已有 visual 截图生成按语言分组的六宫格与 sheets.json（sharp 纯 Node 拼图）
+npx slidecraft-qa probes                                   # 比较 slidecraft.qa.config.ts 中 probes 与 qa-baseline.json（仅 --update-baseline 改写基线）
+npx slidecraft-qa snapshot --entry src/deck/index.ts       # 写出内容/页序/组件引用保真快照（样式保真任务开工前确认基线）
+npx slidecraft-qa verify-snapshot --entry src/deck/index.ts # 核对未允许的内容/页序变化（绝不改写快照文件）
+```
+
+可选 `typography` 配置默认关闭：普通主题不会被自动套用蓝图字阶；蓝图课件可在 `slidecraft.qa.config.ts` 显式设置 `typography: { enabled: true, preset: 'engineering-blueprint' }`（允许字重 400/600/700/800、正文最小 20px、18px 语义例外）。`probes`/`baselineFile` 测量统一使用 1920×1080 逻辑坐标与默认 2px 容差；`snapshot` 的 `allowChanges` 支持 `*`/`**` dot-path 模式放行特定字段。`smoke` 的触屏手势基于 core 在 `.deck-stage` 上真实的水平滑动处理器（阈值 `|dx| > 60` 且 `|dx| > |dy| * 1.3`）；多屏 Window Management、双屏同步与真实副屏弹窗仍保留有头/实机人工验收。
+
+指定工程蓝图课件或局部复验：
+
+```bash
+npx slidecraft-qa visual --root app --query "?deck=blueprint" --locales zh-CN,en
+npx slidecraft-qa offline --html app/dist/index.html --query "?deck=blueprint"
+npx slidecraft-qa visual --slides 1,3 --locales zh-CN --out-dir .slidecraft-qa/recheck
+npx slidecraft-qa smoke --base-url http://127.0.0.1:7100/   # 显式复用外部服务（不关闭它，不可达直接非零失败）
+```
+
+报告与截图默认写入 `.slidecraft-qa/`（`report.json` 与 `<command>-report.json`，截图在 `screenshots/` 下，JSON 只存相对路径），终端只打印精简摘要；`error` 级问题必定非零退出。独立外部课件（如 `examples/external-minimal`）在自身 `package.json` 通过 `"@slidecraft/qa": "file:..."` 引入并配置同名脚本；新独立课件可复制 `packages/qa/templates/AGENTS.md` 作为 AI 协作规则。详见 [`packages/qa/README.md`](packages/qa/README.md)、[开发规范](docs/development.md)。
 
 ### 展示站组装方式调整（阶段 3）
 
@@ -142,7 +180,7 @@ app/src/main.ts（开发组装层） ──> decks/demo、decks/blueprint、@sli
 - 内置课件：在 `decks/demo` 或 `decks/blueprint` 内编辑 `slides/<id>/Slide.vue` 与同目录 `index.ts` 的 `content`。框架开发组装入口 `app/src/main.ts` 已支持 `?deck=blueprint` 预览切换。
 - 新建框架内课件：复制 `decks/demo/` 结构，在 `app/src/main.ts` 中导入传给 `createSlideCraftApp({ deck })`；`App.vue` 无需也不应修改。
 - 复制公共模板：从 `templates/slides/` 复制 `CoverSlide.vue`、`BulletSlide.vue`、`TwoColumnSlide.vue`、`CodeExplainSlide.vue`、`DataTableSlide.vue`、`ArchitectureSlide.vue` 或 `CustomSlide.vue` 到课件的 `slides/<id>/Slide.vue`，并参考同名 `.ts` 文件编写该目录的 `index.ts`（`defineSlide` + `content`）。
-- 独立外部课件（自有仓库或独立目录）：参考 [examples/external-minimal/](examples/external-minimal/README.md)，用 `"@slidecraft/core": "file:.../SlideCraft/packages/core"` 安装，页面只从 `@slidecraft/core` 公共入口导入，构建辅助用 `@slidecraft/core/vite`。
+- 独立外部课件（自有仓库或独立目录）：最小示例参考 [examples/external-minimal/](examples/external-minimal/README.md)，完整 9 页三语言工程蓝图外置示例（含阶段 5 P1 配置与上游升级演练记录）参考 [examples/external-blueprint/](examples/external-blueprint/README.md)；用 `"@slidecraft/core": "file:.../SlideCraft/packages/core"` 安装，页面只从 `@slidecraft/core` 公共入口导入，构建辅助用 `@slidecraft/core/vite`。
 
 详见[课件制作](docs/authoring.md)。
 
@@ -167,7 +205,8 @@ app/src/main.ts（开发组装层） ──> decks/demo、decks/blueprint、@sli
 
 | 文档 | 内容 |
 | --- | --- |
-| [core 包说明](packages/core/README.md) | `@slidecraft/core` 源码导出契约、exports 映射、公共导出与 Vite 配置 |
+| [core 包说明](packages/core/README.md) | `@slidecraft/core` 源码导出契约、exports 映射、公共导出与 Vite 配置（迁移说明见 [MIGRATION.md](packages/core/MIGRATION.md)） |
+| [QA 包说明](packages/qa/README.md) | `@slidecraft/qa` CLI 命令与参数、`slidecraft.qa.config.ts`、报告/退出码、进程与生命周期契约 |
 | [快速开始](docs/getting-started.md) | 安装、预览、演示操作与首次修改 |
 | [课件制作](docs/authoring.md) | 新建课件、公共模板、主题、资源与外部 `file:` 课件 |
 | [工程蓝图主题](docs/engineering-blueprint.md) | 可选主题 `engineering-blueprint` 的启用方式、字阶色彩、密度与页面骨架 |
@@ -183,8 +222,8 @@ app/src/main.ts（开发组装层） ──> decks/demo、decks/blueprint、@sli
 
 - 面向固定 16:9 逻辑画布，不是响应式网页排版框架；不包含 PDF/PPTX 导出或可视化编辑器。
 - 一次应用实例加载一套课件；框架开发入口 `app/src/main.ts` 默认加载 `demoDeck`，URL 带 `?deck=blueprint` 时加载 `blueprintDeck`。`App.vue` 只接收 `deck` prop。
-- `@slidecraft/core` 为源码导出，尚未提供预构建 `dist` 包；独立课件的统一 `slidecraft-qa` 视觉/离线 CLI 属于阶段 4 工作，目前提供 `check:content`、`node:test` 测试和构建期模块图守卫。
-- 根目录现有的已跟踪单文件 HTML（如 `AI-Coding入门培训-单文件版-20261217.html`）是独立交付物，重新构建不会也不应自动覆盖它们，也不要把新构建产物复制到根目录。
+- `@slidecraft/core` 为源码导出，尚未提供预构建 `dist` 包；统一 QA CLI `@slidecraft/qa` 已覆盖内容、视觉（含 reduced-motion 与可选 typography/probes）、交互冒烟、离线断网、缩略拼图和内容保真快照，独立课件通过 `file:` 安装即可运行。上游升级迁移说明固定在 [`packages/core/MIGRATION.md`](packages/core/MIGRATION.md)（破坏性变更提供迁移记录，不承诺升级零代码改动）。
+- 仓库当前已跟踪的 HTML 是 `app/index.html` 与 `examples/external-minimal/index.html` 源码入口模板；如根目录另有用户放置的独立交付 HTML，也不要未经用户明确要求覆盖它或把 `app/dist/` 产物复制到根目录。
 
 ## 第三方资源
 

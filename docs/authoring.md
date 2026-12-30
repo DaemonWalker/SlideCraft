@@ -5,7 +5,7 @@ SlideCraft 的页面结构使用 **Vue SFC**（不引入 JSON 页面描述），
 当前有两类课件位置：
 
 - **仓库内示例／开发外壳课件**：`decks/<course>/`（内置示例为 `decks/demo/` 和 `decks/blueprint/`），由框架开发组装层 `app/src/main.ts` 选择并传给 `createSlideCraftApp({ deck })`。
-- **独立外部课件**：自己的目录或独立仓库（如示例 [`examples/external-minimal/`](../examples/external-minimal/)），通过 `"@slidecraft/core": "file:..."` 安装依赖，拥有自己的 `index.html`、`src/main.ts` 和 `vite.config.ts`。
+- **独立外部课件**：自己的目录或独立仓库（最小示例 [`examples/external-minimal/`](../examples/external-minimal/)，完整 9 页三语言蓝图外置示例 [`examples/external-blueprint/`](../examples/external-blueprint/)），通过 `"@slidecraft/core": "file:..."` 安装依赖，拥有自己的 `index.html`、`src/main.ts`、`vite.config.ts` 和独立 `package-lock.json`。
 
 无论哪类课件，框架代码一律只通过 `@slidecraft/core` 公共入口导入，**禁止**深层导入 `packages/core/src/...` 或 `../../core/...` 等内部路径。
 
@@ -224,8 +224,25 @@ createSlideCraftApp({
 
 参考可直接运行的 [`examples/external-minimal/`](../examples/external-minimal/)：
 
-1. 在独立目录创建 `package.json`：`dependencies` 中写 `"@slidecraft/core": "file:../../packages/core"`（按实际相对路径）和 `"vue": "^3.5.13"`；`devDependencies` 写 `vite`、`@vitejs/plugin-vue`、`vite-plugin-singlefile`、`typescript`、`vue-tsc`。
-2. 独立运行 `npm install`（本目录刻意不加入根 `workspaces`，所以不会复用工作区根依赖树）。
+1. 在独立目录创建 `package.json`：`dependencies` 中写 `"@slidecraft/core": "file:../../packages/core"`（按实际相对路径）和 `"vue": "^3.5.13"`；`devDependencies` 写 `"@slidecraft/qa": "file:../../packages/qa"`、`vite`、`@vitejs/plugin-vue`、`vite-plugin-singlefile`、`typescript`、`vue-tsc`。并配置统一 QA scripts（无递归调用）：
+
+   ```json
+   {
+     "scripts": {
+       "dev": "vite --host 127.0.0.1",
+       "typecheck": "vue-tsc --noEmit",
+       "check:content": "slidecraft-qa content",
+       "check": "npm run typecheck && npm run check:content && npm run build:offline",
+       "check:visual": "slidecraft-qa visual",
+       "check:offline": "npm run build:offline && slidecraft-qa offline",
+       "check:smoke": "slidecraft-qa smoke",
+       "build:offline": "npm run build",
+       "build": "npm run typecheck && vite build"
+     }
+   }
+   ```
+
+2. 独立运行 `npm install`（本目录刻意不加入根 `workspaces`，在自身目录生成锁文件和 `node_modules/.bin/slidecraft-qa` shim，不需要也不允许依赖外部 `.qa/node_modules`）。`package.json` 旁的 `AGENTS.md` 直接复制 `packages/qa/templates/AGENTS.md`（覆盖 §12 全部 11 条规则，可直接作为 AI 助手的项目约定）。
 3. 页面组件、`defineSlide` / `defineDeck` / `createSlideCraftApp` 全部从 `@slidecraft/core` 导入：
 
    ```ts
@@ -236,8 +253,8 @@ createSlideCraftApp({
    createSlideCraftApp({ deck })
    ```
 
-4. `vite.config.ts` 使用 `base: './'`、`resolve: { dedupe: ['vue', '@lucide/vue'] }`、`attachmentLimits()`（来自 `@slidecraft/core/vite`）、`vue()`、`viteSingleFile()` 以及单文件资源内联配置，确保只有一个 Vue 运行时。
-5. 运行 `npm run typecheck` 与 `npm run build`，直接用浏览器打开 `dist/index.html`。
+4. `vite.config.ts` 使用 `base: './'`、`resolve: { dedupe: ['vue'] }`（**只 dedupe `'vue'`**，不强 dedupe `'@lucide/vue'`，原因见 `examples/external-minimal/README.md`）、`attachmentLimits()`（来自 `@slidecraft/core/vite`）、`vue()`、`viteSingleFile()`、`moduleGraphGuard()`（来自 `@slidecraft/qa/module-graph`，Node 构建期守卫）以及单文件资源内联配置，确保只有一个 Vue 运行时且 QA 不入包。
+5. 执行检查与构建：`npm run check`、`npm run check:visual`、`npm run check:smoke`、`npm run check:offline`，最后用浏览器直接打开 `dist/index.html` 人工抽查。
 
 ## 7. 添加图片和其他资源
 
@@ -276,20 +293,93 @@ import practiceFile from '../../assets/attachments/practice.zip?attachment'
 
 ## 8. 检查页面
 
-在 `app/` 下执行（或从根目录用对应 workspace 脚本）：
+所有内容检查与浏览器 QA 统一由 `@slidecraft/qa` 的 `slidecraft-qa` CLI 提供（根目录和 `app/` 的 `check:content` 已直接转发给它；`app/scripts/` 下的旧脚本保留为兼容包装）：
 
 ```bash
+# 仓库根目录：
 npm run check:content                                              # 默认同时检查 demo 与 blueprint
-npm run check:content -- --entry ../decks/my-course/index.ts       # 检查指定课件入口（--entry 可重复）
-npm run check                                                      # app typecheck（含 templates）+ 内置示例内容检查
-npm run build                                                      # 类型检查 + 单文件构建到 app/dist/index.html
+npm run check:content -- --entry decks/my-course/index.ts          # 检查指定课件入口（--entry 可重复）
+npm run check                                                      # typecheck（core+app+qa）+ check:content
+npm run check:visual                                               # demo 截图 + 溢出检查 + reduced-motion pass
+npm run check:smoke                                                # demo 框架交互冒烟
+npm run check:offline                                              # 先普通 build，再 file:// offline:true 断网检查
+
+# 独立外部课件（examples/external-minimal 或复制它的新课件目录）：
+npm run check                                                      # typecheck + check:content + build:offline
+npm run check:visual -- --slides 1,3 --locales zh-CN               # 局部复验（支持页码区间如 1-3）
+npm run check:offline                                              # 先 build:offline 再离线检查
 ```
 
-`check:content` 通过 Vite `createServer`（`port: 0`、`configFile: false`、含 `attachmentLimits()` 和 `vue()`、`resolve.dedupe: ['vue']`、`ssrLoadModule` 并在 `finally` 关闭 server）真实加载 `.vue`、SVG 与 `?attachment` 模块图，校验 ID、语言配置、基础语言必填字段、`MessageValue` 类型、组件有效性以及静态 `density`/`theme` 合法值；**不会**因为缺 `ja`/`en`、各语言键集合不同或固定英文文案没翻译而报错。
+`check:content`（即 `slidecraft-qa content`）在进程内用 Vite `createServer`（系统分配空闲端口、`configFile: false`、含 `attachmentLimits()` 和 `vue()`、`resolve.dedupe: ['vue']`、`ssrLoadModule` 并在 `finally` 关闭 server）真实加载 `.vue`、SVG 与 `?attachment` 模块图，校验 ID、语言配置、基础语言必填字段、`MessageValue` 类型、组件有效性以及静态 `density`/`theme` 合法值；**不会**因为缺 `ja`/`en`、各语言键集合不同或固定英文文案没翻译而报错。
 
-开发环境中还需人工或浏览器检查：
+视觉与离线检查要点：
 
-- 控制台没有 `[SlideCraft]` 内容溢出警告，页面没有红色溢出轮廓。
-- 启用语言的页面正文、总览、备注和浏览器标题正确；非基础语言缺字段时回退到 `defaultLocale` 且不出现路径字符串。
-- 翻页、Hash 定位、图片预览、演讲者预览和全屏正常。
-- `theme: 'engineering-blueprint'` 与 `density` 效果正常。
+- **无需手动启动 `npm run dev`**：`visual`/`smoke` 内部自动启动临时 Vite server（用完即关），只在显式传 `--base-url <url>` 时复用外部服务。
+- `visual` 截图在 `<out-dir>/screenshots/visual/`（默认 `.slidecraft-qa/screenshots/visual/`），尺寸严格为 1920×1080，文件名含页码、页面 ID 和语言；`report.json` 中失败项含 `rule`、`pageId`/`slideId`、`pageIndex`、`locale`、`phase` 与截图相对路径。视觉任务必须实际打开失败页和代表页截图查看。
+- 默认硬失败：`data-overflow`、`pageerror`、`[SlideCraft]` 溢出警告、图片加载失败（以及离线的外部 http/https 请求与 console error）。`dom-overflow` 通用 DOM 越界测量默认是 `warning`，可通过 `slidecraft.qa.config.ts` 的 `rules` 或 `domOverflow` 配置调整。
+- 独立 `reduced-motion` pass 默认随 `visual` 执行（可用 `--no-reduced-motion` 临时跳过），检查 reduce 模式下溢出与应可见文字 `opacity: 0`；交互步骤有意隐藏的文字可加 `data-qa-ignore` 或在 `reducedMotion.excludeSelectors`/`excludeSlides` 中排除。
+- 独立课件可在根目录放 `slidecraft.qa.config.ts` 声明 `locales`、`rules` severity、`reducedMotion`/`domOverflow` 排除项以及阶段 5 的 P1 配置；该文件只能由 QA CLI 在 Node 加载，**不要**在课件入口或 `index.html` 中引用，QA 代码与配置绝不会进入 `dist/index.html`（由 `moduleGraphGuard` 验证）。
+
+### P1 增强配置示例（字阶 profile、测量基线、保真快照与缩略拼图）
+
+以下能力均可按课件需求选用；完整契约见 [`packages/qa/README.md`](../packages/qa/README.md)，真实可运行示例见 [`examples/external-blueprint/`](../examples/external-blueprint/)（蓝图 profile + probes 基线 + 内容快照均已提交配置文件和基线文件）：
+
+```ts
+// slidecraft.qa.config.ts（只由 QA CLI 加载）
+export default {
+  // 1. 可配置字重/最小字号（默认不开启；普通主题绝不自动套用蓝图字阶）
+  typography: {
+    enabled: true,
+    preset: 'engineering-blueprint', // 可选：蓝图 preset（400/600/700/800，minFontSize 20，内置语义 18px 例外）
+    // 也可以不用 preset，写自定义规则：
+    // allowedFontWeights: [400, 600, 700, 800],
+    // minFontSize: 20,
+    // exceptions: ['[data-font-size-exception]', '.my-footer-label'],
+    // exceptionMinFontSize: 18,      // 可选：限制 exceptions 内最低字号（不设则豁免 minFontSize）
+    // severity: 'error',             // 也可用 rules['typography-font-weight' / 'typography-font-size'] 覆盖
+  },
+
+  // 2. 自定义选择器测量基线（配置非空 probes 后 visual 自动比较，也可单独 slidecraft-qa probes）
+  baselineFile: 'qa-baseline.json', // 建议放项目内可提交路径（不要放已 gitignore 的 .slidecraft-qa/）
+  probeTolerancePx: 2,              // 像素容差，默认 2px
+  probes: [
+    {
+      name: 'content-block',
+      selector: '.slide__content',
+      pages: [2, 'concept'],        // 可选：页码数字或页面 id；省略则全部巡检页
+      fields: ['top', 'left', 'width'], // 可选 top/bottom/left/width/height/right，默认 top/left/width/height
+      spacing: { selector: '.slide__title', axis: 'vertical' }, // 垂直间距 = target.top - other.bottom（另一选择器底边到本元素顶边）
+    },
+  ],
+
+  // 3. 内容与页序保真快照（仅建议用于「只改样式/布局，不改文案和页序」的任务前后核对）
+  snapshot: {
+    file: 'qa-snapshot.json',       // 默认 qa-snapshot.json，可用 --file 覆盖
+    allowChanges: ['content.*.*.notes'], // 可选 dot-path 允许修改规则
+  },
+}
+```
+
+使用要点：
+
+- **字阶扫描口径**：computed `font-size` 是 1920×1080 逻辑 CSS px（CSS `transform: scale(...)` 不影响它），字重解析 computed `font-weight`；只统计可见元素的非空直属文本节点（跳过 `display:none`、`visibility:hidden`、祖先链 `opacity < 0.05`、零尺寸、`data-qa-ignore`、`aria-hidden="true"`），嵌套相同文本去重只报最具体元素。开启 `error` 级后违规报 `typography-font-weight` / `typography-font-size`（`phase: 'typography'`）并非零退出，issue 带 `pageId`、`locale`、`selector` 与实际 `fontSize`/`fontWeight`。自定义 18px 编号或短标签可加语义属性 `data-font-size-exception`（蓝图 profile 已识别该属性），不必把业务 class 名写进通用规则。
+- **测量基线纪律**：只有 `slidecraft-qa probes --update-baseline`（或 `visual --update-baseline`）会改写 `baselineFile`，普通比较绝不改写（mtime 与内容不变）。比较失败（超容差 `probe-baseline-mismatch`、缺基线记录、找不到选择器）退出码非零并在报告输出 `baseline`/`current`/`delta` 前后数值；`--update-baseline` 若遇到找不到选择器的错误也拒绝写入基线。局部 `--slides`/`--locales` 更新只替换对应范围条目。更新基线前先打开截图确认布局变化是预期的。
+- **保真快照与 `allowChanges`**：
+  - `npx slidecraft-qa snapshot --entry src/deck/index.ts`（或 `--file` 指定路径）通过 Vite `ssrLoadModule` 读取解析后的运行时 deck，记录页 ID 顺序 `slideIds`、每页各语言完整 `content`、`messages`、组件 SFC `__file` 相对路径标识与 `deck` 元数据；支持 `--update` 参数。仓库根同时匹配 demo/blueprint 两个默认入口时需显式 `--entry`。
+  - `npx slidecraft-qa verify-snapshot` 绝不改写快照文件（快照缺失直接非零退出；传 `--update` 参数错误返回 2）。任何未被 `allowChanges` 覆盖的页序（`slideIds`）、`content`、`messages`、组件引用或 `deck` 元数据差异都会报 `error`（退出码非零）并指出字段路径（如 `content.cover.zh-CN.title`）和前后摘要。
+  - dot-path 匹配规则：按 `.` 分段，`*` 匹配单段，`**` 匹配零或多段；模式匹配路径本身或其任意前缀段（如 `content.*.*.bullets` 命中 `content.cover.zh-CN.bullets` 与 `content.cover.zh-CN.bullets.0`）。内容路径为 `content.<slideId>.<locale>.<字段>`；页序路径为 `slideIds`（默认严格保护，除非显式写 `slideIds` 允许规则）。生效规则是快照内 `allowChanges`、配置 `snapshot.allowChanges` 与 `--allow` 的并集。
+- **缩略拼图 `sheets` 与 AI 走查**：
+  - `check:visual` 默认**不会**生成拼图。显式运行 `npx slidecraft-qa sheets`（在跑过 `visual` 的目录下）会用 `sharp` 直接拼接已有 `.slidecraft-qa/screenshots/visual/` 截图，不启动浏览器；默认 3 列 × 2 行六宫格（可用 `--columns`/`--rows`/`--per-sheet` 调整），按 `locale` 分组避免混语言，带 `#页码 页面ID (locale)` 标签。
+  - 产物在 `.slidecraft-qa/sheets/`：`sheet-XX-<locale>.jpg`（默认 JPEG 640px 缩略宽，整张 2016×924）与 `sheets.json` 映射清单。AI 先看拼图走查整体一致性，再按 `sheets.json` 回查有疑点单页。若指定 `--from-dir <dir>` 直接拼指定 PNG 目录（无图报错退出非零，不重开浏览器）；默认目录无缓存截图时会先自动跑一次 `visual`（可用 `--no-visual-fallback` 改为报错或 `--run-visual` 强制先跑）。
+  - `sheets` 依赖 `sharp` 声明在 `@slidecraft/qa` 自身 `dependencies`，外部 `file:` 独立 `npm install` 同样可用，无需 Python/Pillow，产物不进 `src/assets` 或离线 HTML。
+
+### 冒烟中的图片预览与触屏手势
+
+- `smoke` 对页面上的可放大图片（语义定位 `button[aria-haspopup="dialog"]`，即 `ImageFigure` 默认 `zoomable: true` 按钮）自动验证：打开后存在可见 `dialog[open]`（含 `getByRole('dialog')` 与图片可见断言）且焦点进入弹层；Escape 关闭和点击关闭按钮关闭两条路径都断言弹层消失、焦点精确回到原触发按钮。课件没有可放大图片时明确记为 skipped 并写一条 `image-preview-skipped` info，不影响退出码。
+- `smoke` 也通过 CDP `Input.dispatchTouchEvent` 验证 core 在 `.deck-stage` 上实现的水平滑动翻页（阈值 `|dx| > 60` 且 `|dx| > |dy| * 1.3`），覆盖左滑下一页、右滑上一页、60px 恰好不翻、小位移不翻与垂直主导滑动不翻。
+- 仍保留人工验收：多屏 Window Management 权限、双屏同步、真实副屏弹窗、指定屏幕全屏、用户激活限制与真实触屏硬件手感。
+
+仍需人工／实机补充检查：
+
+- 双屏演讲者模式、多屏权限与弹窗拦截回退（无头自动化不声称覆盖真实副屏体验）。
+- 有头全屏视觉效果与演示手感；总览/备注/帮助和语言菜单的键盘交互已由 `smoke` 自动验证，异常时可在浏览器中复查。
