@@ -24,6 +24,7 @@ test('组件内置 label 与 SVG aria-label 三语 SSR 契约（Vite middleware 
     server: {
       middlewareMode: true,
       hmr: false,
+      ws: false,
       watch: null,
       fs: { allow: [repoRoot] },
     },

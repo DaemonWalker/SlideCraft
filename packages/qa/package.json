@@ -24,7 +24,8 @@
   ],
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "node --test --test-concurrency=1 tests/*.test.mjs"
+    "test": "node --test --test-concurrency=1 tests/*.test.mjs",
+    "test:unit": "node --test --test-concurrency=1 tests/*-unit.test.mjs"
   },
   "dependencies": {
     "playwright-core": "^1.56.0",

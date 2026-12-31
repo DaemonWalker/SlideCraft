@@ -44,7 +44,7 @@ test('i18n engine (Vite SSR module graph)', async (t) => {
   server = await createServer({
     configFile: false,
     root: repoRoot,
-    server: { middlewareMode: true, hmr: false, watch: null },
+    server: { middlewareMode: true, hmr: false, ws: false, watch: null },
     appType: 'custom',
     logLevel: 'error',
   })
