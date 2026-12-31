@@ -15,9 +15,10 @@
 
 ### TagList
 
-| Prop | 类型 | 默认值 |
-| --- | --- | --- |
-| `items` | `string[]` | `[]` |
+| Prop | 类型 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| `items` | `string[]` | `[]` | 标签字符串数组，可选 |
+| `ariaLabel` | `string` | `''` | 列表 `aria-label`；为空时回退字典 `app.tagList.ariaLabel`（zh `标签` / ja `タグ` / en `Tags`） |
 
 以可换行的胶囊标签显示字符串列表，无自定义插槽。
 
@@ -34,7 +35,7 @@
 | Prop | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `title` | `string` | `''` | 可选卡片标题 |
-| `tone` | `'default' \| 'accent' \| 'warning' \| 'success'` | `'default'` | 视觉语义 |
+| `tone` | `SemanticTone`（`'default' \| 'accent' \| 'warning' \| 'success'`） | `'default'` | 视觉语义 |
 
 使用默认插槽放置卡片正文。在[工程蓝图主题](../engineering-blueprint.md)下卡片固定为白底、1px 中性描边、无阴影，仅用语义色表达 `tone`。
 
@@ -43,7 +44,7 @@
 | Prop | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `title` | `string` | `''` | 可选提示标题 |
-| `tone` | `'accent' \| 'warning' \| 'success'` | `'accent'` | 提示语义 |
+| `tone` | `Exclude<SemanticTone, 'default'>`（`'accent' \| 'warning' \| 'success'`） | `'accent'` | 提示语义（不含 `'default'`） |
 
 使用默认插槽放置提示正文，适合结论、注意事项和风险提示。在工程蓝图主题下，`Callout` 直接对应规范中的“结论条”：左侧 3px 标识线、`title` 作为 18px 短标签、正文使用主文字色并跟随主内容排列。
 
@@ -101,6 +102,8 @@ interface CodeHighlightRange {
 
 语法着色由本地分词实现，支持常见开发语言，不依赖第三方高亮库；它不是完整的语言解析器。`highlightLines`、`highlightRanges.line` 和 `errorLines` 使用包含 `startLine` 偏移后的实际行号。字符范围的 `start`、`end` 是从 0 开始的列偏移，`end` 不包含在范围内。
 
+输入文本会先将 CRLF（`\r\n`）归一化为 `\n`。数字 token 支持负数与科学计数法（如 `-12`、`1.5e-3`、`-2E+4`），通过前后字符边界约束避免拆错：`foo123` 标识符内的数字不会单独拆出着色，`1.2.3` 版本号也不会被拆成 `number` token（负数整体作为一个 token）。keyword/string/comment/number/property/tag 6 个 token 颜色类 `.code-token--*` 定义在全局 `packages/core/src/styles/global.css`（非 scoped），统一通过 `--code-*` 变量着色。
+
 ### ExampleFlow
 
 以代码区域和连接箭头表达“输入 → 处理 → 输出”，也可省略输入，只展示“处理 → 输出”。`panels` 使用独立面板；`unified` 将各阶段放入同一外框。两种形式都支持横向和纵向排列：横向箭头位于阶段之间的纵向分隔线上，纵向箭头位于水平分隔线上。`unified` 可通过 `showArrows: false` 隐藏箭头，并移除标题栏的箭头预留空间。`unified` 横向包含输入时按 `0.9fr 1.2fr 0.9fr` 分配宽度，无输入时按 `1.2fr 1fr` 分配。每段默认复用 `CodeBlock`，内容超高时在段内滚动。
@@ -139,7 +142,7 @@ Slots：`input`、`transform`、`output`，分别覆盖对应段的默认 `CodeB
 
 ### DataHighlight
 
-展示保留原始缩进的 JSON / XML 文本，并同时使用整行高亮与 JSON 路径级高亮。路径命中范围包含键和值，支持嵌套对象、`items[0].id` 形式的数组索引以及多行值；未命中、格式不正确的路径或无效 JSON 均静默忽略路径高亮。
+展示保留原始缩进的 JSON / XML 文本，并同时使用整行高亮与 JSON 路径级高亮。路径命中范围包含键和值，支持嵌套对象、`items[0].id` 形式的数组索引以及多行值；未命中路径、非法路径或无效 JSON 均静默忽略该条路径高亮，不影响其他合法路径。
 
 | Prop | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
@@ -150,7 +153,11 @@ Slots：`input`、`transform`、`output`，分别覆盖对应段的默认 `CodeB
 | `caption` | `string` | `''` | 标题 |
 | `showLineNumbers` | `boolean` | `true` | 是否显示行号 |
 
-路径高亮首版仅适用于 `json`；`xml` 支持代码着色与行级高亮，不解析路径。两种高亮可叠加，组件复用 `CodeBlock` 的语法着色、行号、换行和滚动策略。
+路径高亮仅适用于 `json`；`xml` 支持代码着色与行级高亮，不解析路径。两种高亮可叠加，组件复用 `CodeBlock` 的语法着色、行号、换行和滚动策略。`highlightPaths` 除 `user.address.city`、`items[0].id` 外，还支持：
+
+- **引号括号键名**：如 `["a.b"]`、`['a.b']`（也支持跟在裸键后如 `user["a.b"]`），用于键名本身含 `.`、`[`、`]` 或引号时与普通嵌套路径区分；括号内支持 `\"`、`\'`、`\\`（以及 `\n`/`\t`/`\r`）转义，引号与闭合 `]` 之间允许空白。
+- **根路径 `''`**：空字符串表示整个 JSON 根值范围（高亮整个根节点，对象含根括号，字段仍含键和值）。
+- **容错口径**：纯空白字符串和语法非法的路径逐条静默忽略，不会拖累数组中其他合法路径。
 
 ```vue
 <DataHighlight
@@ -218,6 +225,7 @@ interface TerminalEntry {
 | `caption` | `string` | `''` | 配置标题 |
 | `maskSecrets` | `boolean` | `true` | 是否掩码显示敏感值 |
 | `mask` | `string` | `'••••••'` | 掩码文本 |
+| `secretLabel` | `string` | `''` | 敏感项标签；为空时回退字典 `app.configBlock.secretLabel`（zh/en `secret` / ja `シークレット`） |
 
 ```ts
 interface ConfigEntry {
@@ -228,7 +236,7 @@ interface ConfigEntry {
 }
 ```
 
-该组件只负责展示，不会读取环境变量或本地配置文件。不要在课件中传入真实密钥。
+`secretLabel` 使用 `secretLabel || t('app.configBlock.secretLabel')` 解析，因此不再是不可覆盖的硬编码英文，随界面语言本地化；显式传 `''` 同样回退到当前语言字典。该组件只负责展示，不会读取环境变量或本地配置文件。不要在课件中传入真实密钥。
 
 ### RequestResponse
 
@@ -237,8 +245,10 @@ interface ConfigEntry {
 | `request` | `HttpRequest` | 必填 | HTTP 请求 |
 | `response` | `HttpResponse` | 无 | 可选 HTTP 响应；省略时使用单列布局 |
 | `caption` | `string` | `''` | 整个接口示例的标题 |
-| `requestLabel` | `string` | `'Request'` | 请求栏标签 |
-| `responseLabel` | `string` | `'Response'` | 响应栏标签 |
+| `requestLabel` | `string` | 字典 `app.requestResponse.requestLabel` | 请求栏标签；省略时随语言回退（zh/en `Request`、ja `リクエスト`） |
+| `responseLabel` | `string` | 字典 `app.requestResponse.responseLabel` | 响应栏标签；省略时随语言回退（zh/en `Response`、ja `レスポンス`） |
+| `headersLabel` | `string` | 字典 `app.requestResponse.headersLabel` | `Headers` 小节标题；省略时字典回退（zh/en `Headers`、ja `ヘッダー`） |
+| `bodyLabel` | `string` | 字典 `app.requestResponse.bodyLabel` | `Body` 小节标题；省略时字典回退（zh/en `Body`、ja `ボディ`） |
 
 ```ts
 interface HttpRequest {
@@ -257,6 +267,8 @@ interface HttpResponse {
   duration?: string
 }
 ```
+
+以上四个 label 均用 `??`（nullish）解析：只有省略（`undefined`）时才回退当前语言字典，显式传入 `''` 会得到空文本。`Headers`/`Body` 小节标题已可覆盖并随语言本地化。根 `<section>` 的 `aria-label` 为 `` caption || `${resolvedRequestLabel} / ${resolvedResponseLabel}` ``——未传 `caption` 时由解析后的请求/响应标签拼接而成，与可见 label 保持同步。
 
 ### ImageFigure
 

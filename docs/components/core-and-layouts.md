@@ -16,7 +16,7 @@
 | `duration` | `string` | `''` | 顶部右侧时长或标签 |
 | `footer` | `string` | `''` | 页脚左侧文字 |
 | `footerRight` | `string` | `'SlideCraft'` | 默认页脚右侧文字 |
-| `dark` | `boolean` | `false` | 是否使用深色页面 |
+| `dark` | `boolean` | `false` | 是否使用深色页面（内置图形组件含 `SequenceDiagram` 均已适配深色页变量） |
 | `contentAlign` | `'start' \| 'center'` | `'center'` | 内容区垂直对齐方式（默认主题下生效；蓝图 `density="auto"` 下传 `start` 会使其解析为 `regular`） |
 | `density` | `'auto' \| 'low' \| 'regular' \| 'full'` | `'auto'` | 页面密度与空间分配提示，在工程蓝图主题下控制成组居中或顶部对齐；默认主题忽略此布局提示 |
 
@@ -124,7 +124,7 @@ Slots：
 | --- | --- | --- | --- |
 | `number` | `string \| number` | 必填 | 章节编号；数值 `1` 自动显示为 `01` |
 | `title` | `string` | 必填 | 章节标题 |
-| `description` | `string` | `''` | 一句章节导语 |
+| `description` | `string` | `''` | 一句章节导语（SFC 已通过 `withDefaults` 提供运行时默认 `''`） |
 
 默认插槽可在导语下方追加简短内容。应放在 `<Slide dark>` 中，并保持页面信息精简。
 
@@ -168,14 +168,13 @@ Slots：`before`、`after`，可放入列表、代码、表格或其他内容。
 | Prop | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `items` | `ProcessStep[]` | `[]` | 按顺序显示的流程步骤 |
-| `activeStep` | `number` | `0` | 需要强调的步骤序号，从 1 开始；`0` 表示不强调 |
+| `activeStep` | `number` | `0` | 需要强调的步骤序号，从 1 开始；`0` 表示不强调（注意：`StepReveal` 的同名 prop 表示已显现步骤数量） |
 
 ```ts
-interface ProcessStep {
-  title: string
-  description?: string
-}
+interface ProcessStep extends StepItem {}
 ```
+
+`ProcessStep` 继承公共类型 `StepItem`（`{ title: string; description?: string }`），原类型名仍从 `@slidecraft/core` 导出。`activeStep` 为 1 起始高亮序号（`0` 不高亮），与 `StepReveal` 的“已显现步骤数量”语义不同。
 
 默认插槽用于底部结论、命令或提示。建议使用 3～4 个步骤，更多步骤应拆页。
 

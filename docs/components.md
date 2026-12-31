@@ -7,7 +7,7 @@ import { Slide, TwoColumn, Card, BulletList } from '@slidecraft/core'
 import type { ComparisonMetric, ArchitectureNode } from '@slidecraft/core'
 ```
 
-源码位于 `packages/core/src/components/` 与 `packages/core/src/core/Slide.vue`，`packages/core/src/index.ts` 统一导出组件与 Props/数据接口类型。外部独立课件、`decks/*` 和 `templates/slides/` 都只使用包公共入口，禁止深引组件 `.vue` 文件路径。
+源码位于 `packages/core/src/components/` 与 `packages/core/src/core/Slide.vue`，`packages/core/src/index.ts` 统一导出组件值以及数据项、事件载荷和字段联合类型（如 `ArchitectureNode`、`CycleStep`、`DiffLine`、`StepItem`、`SemanticTone`，不导出 `XxxProps` 接口）。外部独立课件、`decks/*` 和 `templates/slides/` 都只使用包公共入口，禁止深引组件 `.vue` 文件路径。
 
 本页是索引；查询具体 Props、Slots 或事件时只打开对应类别子文档：
 
@@ -20,6 +20,12 @@ import type { ComparisonMetric, ArchitectureNode } from '@slidecraft/core'
 | 图形组件（5） | `ArchitectureDiagram`、`SequenceDiagram`、`CycleDiagram`、`FlowDiagram`、`Timeline` | [图形与动效组件](components/diagrams-motion.md) |
 | 动效组件（2） | `StepReveal`、`TypewriterText` | [图形与动效组件](components/diagrams-motion.md) |
 
+## 共同类型与易混 Prop 约定
+
+- **`StepItem`**：`{ title: string; description?: string }`（从 `@slidecraft/core` 导出）。`CycleStep`、`FlowItem`、`StepRevealStep`、`ProcessStep` 四个 `interface` 均 `extends StepItem`、字段不变，原类型名仍从公共入口导出。
+- **`SemanticTone`**：`'default' | 'accent' | 'warning' | 'success'`。用于 `Card.tone`（默认 `'default'`）和 `SequenceParticipant.tone`（默认 `'default'`）；`Callout.tone` 为 `Exclude<SemanticTone, 'default'>`（即 `'accent' | 'warning' | 'success'`，默认 `'accent'`，不含 `'default'`）。
+- **`activeStep` 命名差异（同名不同义）**：`CycleDiagram` 和 `ProcessLayout` 的 `activeStep` 是 **1 起始的高亮序号**（`0` 表示不高亮任何步骤，默认 `0`）；`StepReveal` 的 `activeStep`（含 `v-model:active-step`）是**当前已显现的步骤数量**（`0` 表示全部隐藏，`steps.length` 表示全部显现，默认 `0`）。
+
 ## 动效组件共同约定
 
 `StepReveal` 和 `TypewriterText` 的具体 Props/Events 见[图形与动效组件](components/diagrams-motion.md)，两者共同遵循：
@@ -31,7 +37,15 @@ import type { ComparisonMetric, ArchitectureNode } from '@slidecraft/core'
 ## 维护与使用约定
 
 - [在线组件库](https://daemonwalker.github.io/SlideCraft/)提供布局与内容组件的真实预览和示例代码。
-- 新增或修改公共组件时，同步维护 `packages/core/src/components/index.ts`（新类型也在 `src/index.ts` 导出）、`app/src/showcase/catalog.ts`、`ComponentExample.vue`、`packages/core/src/i18n/showcase.ts` 字典，以及本索引或对应子文档。
+- 新增或修改公共组件时，按以下真实文件清单同步维护，并按 [`docs/development.md`](development.md) 的任务验证矩阵执行检查（命令细节见该文档）：
+  1. **组件 SFC**：放在 `packages/core/src/components/content/` 或 `layout/`，props 使用内联 `defineProps` / `withDefaults`。
+  2. **`packages/core/src/components/index.ts`**：导出组件值（`export { default as X } ...`，此处只导出组件值，不自动带出类型）。
+  3. **`packages/core/src/index.ts`**：组件值已由 `export * from './components'` 带出；若新增数据项/事件载荷等导出类型，需在此手动 `export type`。
+  4. **`app/src/showcase/catalog.ts`**：`CatalogId` 联合类型加入新 `id` 字面量，并在 `componentCatalog` 增加条目（`props` 字符串与 `defineProps`/`withDefaults` 及字典默认值对齐；有 i18n 字典回退的 label 不写死字符串默认值）。
+  5. **`app/src/showcase/exampleFixtures.ts`**：`supportedComponentIds` 补同名键——它带 `satisfies Record<CatalogId, true>`，漏配会直接报 TS 错。
+  6. **`app/src/showcase/ComponentExample.vue`**：模板加对应的 `v-else-if` 分支（放在单个 `<Slide>` 外壳内，不要嵌套 `<Slide>`）。需要 `tm` 的字典示例数据在 `app/src/showcase/messages.ts` 三语 `showcase.examples`（或组件简介 `showcase.components`）中维护：非数组 key 受宽化形状 `ShowcaseShape` 约束，漏加 `ja`/`en` 会被 `tsc` 抓住（允许数组元素数量因语言分词不同而不同）。
+  7. **文档与计数**：同步本页分类清单与计数、`docs/components/*.md` 对应子页的 Props 表和类型代码块；若列了全量组件名单或数量，同步核对 `packages/core/README.md` 与根 `README.md` 的计数。
+  8. **按需（蓝图样式与小字号例外）**：需要蓝图映射时维护 `packages/core/src/styles/themes/engineering-blueprint.css`（新选择器必须带 `.slide-canvas[data-theme='engineering-blueprint']` 前缀，优先使用 `--diagram-*` / `--panel-*` 变量）及 [工程蓝图主题](engineering-blueprint.md) 映射表。若组件含 `<20px` 的小字号文本 class 且蓝图开启 `typography` preset，需在 `packages/qa/src/typography.ts` 的 `engineeringBlueprintTypographyProfile.exceptions` 中显式列出，或给元素加 `data-font-size-exception` 属性，并同步例外说明文档。
 - 颜色和字体优先引用 `packages/core/src/styles/global.css` 主题变量；间距数值 Props 默认按 px 处理，不传带单位字符串。
 - 列表、表格和流程数组若来自字典，用 `computed(() => tm<T>(path))`；语言与回退细节见[多语言](internationalization.md)。
 - 组件不满足设计时可在页面内写局部 HTML/CSS，或新增通用组件并从 `packages/core/src/components/index.ts` 导出。

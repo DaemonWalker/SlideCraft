@@ -30,13 +30,14 @@ npm run build          # typecheck + 普通课件单文件构建，输出 app/di
 
 ```bash
 npm run check          # typecheck（core + app/templates + qa）+ check:content（demo + blueprint）
-npm test               # app 与 @slidecraft/qa 的 node:test 测试
+npm run test:unit      # core 全部 node:test 纯单测 + QA 的 *-unit.test.mjs（约 10 秒，无 Edge／无外网）
+npm test               # core + app + QA 全部测试（含本机 Edge、进程生命周期与联网干净 npm install）
 npm run check:visual   # 截图、溢出、异常、图片与 reduced-motion 检查
 npm run check:smoke    # 框架交互冒烟
 npm run check:offline  # 普通构建后执行 file:// 断网检查
 ```
 
-QA 自动使用系统分配端口的临时 server 和本机 Edge，无需预启 `npm run dev`。完整命令与参数见 [`@slidecraft/qa`](packages/qa/README.md)。
+QA 自动使用系统分配端口的临时 server 和本机 Edge，无需预启 `npm run dev`。完整 `npm test` 中的 QA 测试以 `--test-concurrency=1` 串行运行，不要同时并行跑两套完整 QA 测试；联网干净安装测试（`production-install.test.mjs`）访问公网 npm registry（超时上限 600s）。完整命令与参数见 [`@slidecraft/qa`](packages/qa/README.md)。
 
 ## 在线组件库
 
@@ -57,8 +58,8 @@ npm run build:pages
 .
 ├─ packages/
 │  ├─ core/                      # @slidecraft/core：运行时、组件、主题、i18n（源码导出 .ts / .vue）
-│  │  └─ src/                    # index.ts（公共出口）、vite.ts（attachmentLimits）、core/、components/、runtime/、i18n/、styles/
-│  └─ qa/                        # @slidecraft/qa：Node-only QA CLI（bin: slidecraft-qa）与 moduleGraphGuard
+│  │  └─ src/                    # index.ts（公共出口）、vite.ts（构建辅助）、App.vue、core/（内部 composables 与纯函数）、components/、runtime/、i18n/、styles/
+│  └─ qa/                        # @slidecraft/qa：Node-only QA CLI（bin: slidecraft-qa）、content/module-graph 导出
 ├─ decks/
 │  ├─ demo/                      # 默认示例课件（slides/<id>/{Slide.vue,index.ts} + messages.ts + assets/）
 │  └─ blueprint/                 # 工程蓝图主题示例课件（theme: 'engineering-blueprint'）
@@ -76,13 +77,14 @@ npm run build:pages
 依赖方向严格单向：
 
 ```text
-decks/*、templates、外部课件、app/src/showcase ──> @slidecraft/core（公共入口）
-app/src/main.ts（开发组装层）──> decks/demo、decks/blueprint、@slidecraft/core、showcase/ShowcaseApp.vue
+decks/*、templates、外部课件 ──> @slidecraft/core 公共入口／公开样式子路径 + vue + @lucide/vue
+app/src/showcase（属 app/src）──> @slidecraft/core 公共入口／公开样式子路径、vue、@lucide/vue；app/src 内相对导入仅允许落在 app/src 或 decks/<课件>
+app/src/main.ts（开发组装层）──> decks/demo、decks/blueprint、@slidecraft/core，showcase 模式动态加载 showcase/ShowcaseApp.vue 与 messages
 @slidecraft/qa（Node-only）──> 只通过 http:// / file:// URL 或 Vite SSR 操作课件，不 import core 运行时
 @slidecraft/core ──X──> 不依赖 decks、app、ShowcaseApp、@slidecraft/qa 或 Playwright
 ```
 
-生产隔离由 `moduleGraphGuard()`、真实构建测试和 core 静态依赖扫描保证；展示站通过 `createSlideCraftApp({ rootComponent: ShowcaseApp })` 在 showcase 模式动态加载，普通构建不包含展示站或 QA 代码。架构原理见[项目架构](docs/architecture.md)，包契约分别见 [core README](packages/core/README.md) 与 [QA README](packages/qa/README.md)。
+浏览器代码禁止 `@slidecraft/core/src/...`、`@slidecraft/core/components/...` 等深路径及 `@slidecraft/core/vite`（后者仅供 Node 构建配置导入 `attachmentLimits`）。生产隔离由 `@slidecraft/qa/module-graph` 的 `moduleGraphGuard()`（`app/vite.config.ts` 直接导入）、真实构建测试和 AST 包边界扫描保证；展示站全部模块位于 `app/src/showcase/` 内（守卫按 `/src/showcase/` 与 `ShowcaseApp.vue` 识别），普通构建不包含展示站或 QA 代码。架构原理见[项目架构](docs/architecture.md)，包契约分别见 [core README](packages/core/README.md) 与 [QA README](packages/qa/README.md)。
 
 ## 制作或修改课件
 
@@ -101,9 +103,19 @@ app/src/main.ts（开发组装层）──> decks/demo、decks/blueprint、@slid
 | 首页 / 末页 | `Home` / `End` |
 | 总览 / 讲师备注 / 全屏 / 帮助 | `O` / `N` / `F` / `?` |
 | 关闭弹层 / 退出全屏 | `Esc` |
-| 触屏翻页 / 页面定位 | 水平滑动 / `#/1`、`#/2` |
+| 触屏翻页 / 页面定位 | 单指水平滑动（`|deltaX| > 60` 且大于纵向位移 1.3 倍）/ `#/1`、`#/2` |
 
-演讲者模式准备步骤、兼容双窗口与故障排查见[快速开始](docs/getting-started.md#4-使用演讲者模式)。
+快捷键忽略带 `Ctrl`／`Meta`／`Alt` 的组合键（保留浏览器 `Ctrl+F` 等快捷键，`Shift+/` 的 `?` 正常开帮助），语言下拉菜单展开时快捷键不穿透。多指触摸或 `touchcancel` 取消滑动手势。空课件页数组时索引与进度安全为 `0`；观众视图不响应本地翻页快捷键，外部 `hashchange` 会被拉回当前页 Hash，页码与语言以演讲者 `state` 消息为准。
+
+### 演讲者模式同步与退出要点
+
+- 会话期间演讲者弹窗 URL 保留 `presenter=1&session=<id>`；页面隐藏或刷新不会广播 `exit`（无 `beforeunload` 退出广播）。心跳为演讲者 → 观众 1.5s、观众 → 演讲者 2s，存活轮询 1s，初始握手超时 8s。
+- **刷新演讲者弹窗**：URL 参数仍在，重新加载后用同一 `sessionId` 重建 channel 并重新握手同步状态；观众保持 audience 与全屏，不弹启动失败提示。
+- **刷新观众主窗口**：观众 URL 本身无 `presenter` 参数，刷新后回到 `normal` 普通演示；残留的演讲者弹窗在超过 8s 收不到观众消息后仅熄灭连接指示灯，可继续单机演讲。
+- **主动退出**：点演讲者“退出”会先通过 `history.replaceState` 清除自身 URL 的 `presenter`/`session`（保留 `deck` 等其他 query 与 `#/n` hash），通知观众并调用 `window.close()`；即使浏览器拦截 `window.close()`，刷新也不会恢复 presenter 角色。观众点退出按钮或全屏时按 `Esc` 会发送 `exit` 并清理本端会话、退出全屏。
+- **异常失联**：观众检测到演讲者弹窗 `closed === true` 时立即在本端恢复普通演示并退出全屏；已连接后超过 9s 无演讲者消息但弹窗未确认关闭时，只在观众本端退出会话（不强行关闭残留弹窗）。观众手动关闭演讲者弹窗或弹窗自行关闭属于上述弹窗关闭路径，具体时延取决于 1s 轮询。
+
+演讲者模式准备步骤、兼容双窗口、会话状态机细节与故障排查见[快速开始](docs/getting-started.md#4-使用演讲者模式)和[项目架构](docs/architecture.md#演讲者模式与多屏同步)。
 
 ## 文档
 

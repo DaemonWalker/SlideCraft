@@ -28,6 +28,12 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Install workspace dependencies
         run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Run unit tests
+        run: npm run test:unit
+      - name: Check slide content
+        run: npm run check:content
       - name: Build component library
         run: npm run build:pages --workspace slidecraft-vue
       - name: Configure Pages

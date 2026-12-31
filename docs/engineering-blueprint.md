@@ -76,7 +76,7 @@ http://localhost:7100/?deck=blueprint
 | 注意橙 | `#B45309` | `#FFF7ED` | `--warning` / `--surface-warning` | 风险、限制、人工确认、边界提醒 |
 | 危险红 | `#B91C1C` | `#FEF2F2` | `--danger` / `--surface-danger` | 破坏性操作、严重错误（谨慎使用） |
 
-深色页面上的强调蓝自动使用更亮的 `--accent-on-dark`（`#60A5FA`），语义不变。一页通常只使用“主蓝＋一种功能色”；状态不能只靠颜色区分，应配合文字标签、编号、图标或线型。
+深色页面上的强调蓝自动使用更亮的 `--accent-on-dark`（`#60A5FA`），语义不变。一页通常只使用“主蓝＋一种功能色”；状态不能只靠颜色区分，应配合文字标签、编号、图标或线型。蓝图作用域内先声明 5 个 `--p-*` 原色别名（`--p-blue: #2563EB`、`--p-cyan: #60A5FA`、`--p-orange: #B45309`、`--p-green: #15803D`、`--p-red: #B91C1C`），`--accent`/`--warning`/`--success`/`--danger` 分别引用 `--p-blue`/`--p-orange`/`--p-green`/`--p-red`，`--accent-on-dark` 引用 `--p-cyan`（`--teal` 固定为 `#0F766E`）。面板圆角统一为 `--radius-panel: 16px`（控件圆角 `--radius-control: 12px`）。
 
 ### 2.3 字阶（1920 × 1080 逻辑画布）
 
@@ -108,8 +108,30 @@ export default {
 
 也可以从 `@slidecraft/qa` 导入 `engineeringBlueprintTypographyProfile`（仅 Node/QA 脚本使用）查看参数。预设规则为 `allowedFontWeights: [400, 600, 700, 800]`、`minFontSize: 20`、`severity: 'error'`；开启后 `visual` 追加 `phase: 'typography'` pass，也可在 `slidecraft.qa.config.ts` 中继续追加自定义 `exceptions`。
 
-- **自定义编号/短标签**：蓝图允许的 18px 位置（eyebrow、页脚、结论短标签、`.bp-number` 等）已在预设 `exceptions` 中列出。课件另有的 18px 编号或短标签（如 `.outline-index`、`.arch-notes__index`）加 `data-font-size-exception` 属性即可，不必把业务 class 写进通用规则；例外元素内部仍检查允许字重。
-- **组件内置 SVG 特例**：`ArchitectureDiagram` 节点内的固定次级说明 `.architecture-diagram__node-description` 为组件固化的 `14px / 400` 图形内部标签，放大到 18px 会撑破节点，因此仅此一个内部类被列入预设例外。普通正文、自定义 HTML/SVG 文字不放宽 20px 下限（自定义 SVG 按 §4.2 使用 `.bp-svg-text` / `.bp-svg-subtext`）。
+- **预设 `exceptions` 完整清单**（与 `packages/qa/src/typography.ts` 当前代码一致，共 16 项）：`.slide__eyebrow`、`.slide__duration`、`.slide__footer`、`.title-layout__eyebrow`、`.tag-list`、`.callout strong`、`.metric__label`、`.process-layout__number`、`.bp-number`、`.code-block__caption`、`.architecture-diagram figcaption`、`.sequence-diagram figcaption`、`.cycle-diagram__figure figcaption`、`.sequence-diagram__message-label`、`.architecture-diagram__node-description`、`[data-font-size-exception]`。
+- **自定义编号/短标签**：课件另有的 18px 编号或短标签（如 `.outline-index`、`.arch-notes__index`）给元素加 `data-font-size-exception` 属性即可，不必把业务 class 写进通用规则。例外匹配使用 `el.closest(selector)`，因此命中例外容器内部的文字也视为例外；例外只豁免 `minFontSize`（若另行配置了 `exceptionMinFontSize` 则仍需满足该下限），**例外内部仍检查 `allowedFontWeights` 字重白名单**。
+- **组件内置 SVG 特例**：`ArchitectureDiagram` 节点内的固定次级说明 `.architecture-diagram__node-description` 为组件固化的 `14px / 400` 图形内部标签，放大到 18px 会撑破节点，因此这一内部类被列入预设例外（同时 `.sequence-diagram__message-label` 也按预设例外豁免 20px 下限）。普通正文、自定义 HTML/SVG 文字不放宽 20px 下限：§4.2 的 `.bp-svg-text` 为 `22px / 600` 可直接通过字重与字号检查，而 `.bp-svg-subtext` 固定为 `18px / 400` 且**不在**上述 `exceptions` 中——开启本 profile 时若使用 `.bp-svg-subtext`，需给对应元素加 `data-font-size-exception` 属性（或在课件的 `typography.exceptions` 追加选择器），否则 18px 会报 `typography-font-size`。
+
+### 2.4 面板与图形语义变量接口（`--panel-*` / `--diagram-*`）
+
+组件的颜色不再依赖主题文件用高特异性选择器直写子元素 `fill`/`stroke`，而是统一引用一组语义 CSS 变量：
+
+- 默认主题在 `packages/core/src/styles/global.css` 的 `.slide-canvas`（浅底默认）与 `.slide-canvas .slide--dark`（深底默认）两组作用域声明全部 40 个 `--panel-*` / `--diagram-*` 变量。
+- 工程蓝图在 `packages/core/src/styles/themes/engineering-blueprint.css` 的 `.slide-canvas[data-theme='engineering-blueprint']` 与 `.slide-canvas[data-theme='engineering-blueprint'] .slide--dark` 两个对应作用域覆盖这组变量。
+- **自定义主题或局部换肤优先在画布容器上改这组变量**（如 `.slide-canvas` 或自定义主题作用域），让组件和 SVG 自然继承，不要另写高特异性的子元素 `fill`/`stroke` 规则去压组件 scoped 样式。
+
+40 个变量按用途分组如下：
+
+| 分组 | 变量 | 控制内容 |
+| --- | --- | --- |
+| 面板通用（10） | `--panel-bg`、`--panel-muted-bg`、`--panel-border`、`--panel-control-border`、`--panel-caption-bg`、`--panel-accent`、`--panel-on-accent`、`--panel-active-bg`、`--panel-ink`、`--panel-muted-ink` | 图形外框、图注条背景与边框、强调色底/文字、激活底、主/次文字与次要面板底色 |
+| 架构节点（12） | `--diagram-node-fill` / `--diagram-node-stroke`，以及 `client` / `database` / `cache` / `queue` / `external` 五种 `kind` 各自的 `--diagram-node-<kind>-fill` / `--diagram-node-<kind>-stroke` | `ArchitectureDiagram` 各身份节点的填充与描边（图标颜色跟随对应描边变量） |
+| 时序参与者（8） | `--diagram-participant-fill` / `--diagram-participant-stroke`，以及 `accent` / `success` / `warning` 三种 `tone` 各自的 `--diagram-participant-<tone>-fill` / `--diagram-participant-<tone>-stroke` | `SequenceDiagram` 参与者盒子按 `tone` 的填充与描边 |
+| 连线与箭头（4） | `--diagram-edge-stroke`、`--diagram-edge-warning`、`--diagram-edge-success`、`--diagram-edge-return` | 默认/普通连线与箭头、warning 连线、success 连线、return 返回线与箭头颜色 |
+| 标签光晕（1） | `--diagram-label-halo` | 连线文字标签背后的描边/光晕底色（避免文字压线不可读） |
+| 循环图（5） | `--diagram-cycle-accent`、`--diagram-cycle-card-fill`、`--diagram-cycle-card-stroke`、`--diagram-cycle-active-fill`、`--diagram-cycle-active-stroke` | 循环箭头/强调色、普通步骤卡片底与描边、激活步骤卡片底与描边 |
+
+**SVG `<marker>` 变量作用域与箭头同色注意点**：`<marker>` 定义在 `<defs>` 内，箭头内部 `path` 的 `fill` 继承的是 `<svg>` 祖先元素上的 CSS 变量，**读不到引用它的连线元素自身的局部变量**。因此连线与对应箭头 marker 必须共享同一个变量（例如普通消息线与 `.sequence-diagram__arrow` 同用 `--diagram-edge-stroke`，return 线与 `.sequence-diagram__arrow--return` 同用 `--diagram-edge-return`），保证箭头颜色与对应连线始终一致。实现上采用多色 `<marker>`（每个颜色一个 marker）而非 `context-stroke`，以兼顾 Safari 兼容性。
 
 完整的合并规则、扫描跳过口径、issue 字段和 `exceptionMinFontSize` 说明见 [`packages/qa/docs/advanced-checks.md`](../packages/qa/docs/advanced-checks.md)；已在 `decks/blueprint` 与 `examples/external-blueprint` 实测通过。
 
@@ -170,6 +192,8 @@ const { t } = useSlideI18n()
 | 代码／终端／配置 | `<CodeBlock>`、`TerminalBlock`、`ConfigBlock`、`CodeDiff` | 统一 `#0B1526` 深色窗口和 `1px` 深色描边；`CodeBlock` 代码字号 22px／行高 1.6 |
 | 封面／结束页 | `<Slide dark>` + `<TitleLayout>`（可加 `#visual`） | 深色 `#0B1526` 底、84px／800 大标题、左文右视觉结构；结束页复用封面样式形成首尾呼应 |
 | 章节开始页 | `<Slide dark>` + `<SectionLayout>` | 大编号＋52px／700 标题＋26px 导语，各章节共用同一套颜色与尺寸 |
+| 系统架构图 | `<ArchitectureDiagram>`（含 `<Slide dark>` 深色页） | 节点/连线/文字颜色全部由 `--diagram-*` 与 `--panel-*` 变量驱动（映射见 §4.1），蓝图只覆盖圆角、线宽、虚线、字体字号等排版属性 |
+| 时序图／循环图 | `<SequenceDiagram>`、`<CycleDiagram>` | 外框与图注使用 `--panel-*`（`--radius-panel` 圆角、18px 600 图注），节点、文字与连线箭头使用 `--diagram-*`；两者在默认深色页与蓝图深色页均完整适配 |
 
 ### 4.1 架构图节点身份映射
 
@@ -181,7 +205,17 @@ const { t } = useSlideI18n()
 | `'external'` | 青绿描边节点（`#F0FDFA` 底＋`#0F766E` 描边，实线） | 工具、外部系统、第三方集成能力 |
 | `'client'`、`'database'`、`'cache'`、`'queue'` | 中性灰节点（`#F8FAFC` 底＋`#94A3B8` 描边） | 调用方／输入、数据存储、缓存、消息队列等通用节点 |
 
-连线默认主蓝实线（`tone="default"`）；只有表达风险或已验证结果时才使用 `tone="warning"` / `tone="success"`。时序图的返回消息（`type: 'return'`）在蓝图内改为中性灰虚线，避免把“返回”误读为“验证成功”。深色页中的图节点自动切换为深色面板配色。
+连线默认主蓝实线（`tone="default"`）；只有表达风险或已验证结果时才使用 `tone="warning"` / `tone="success"`。时序图的返回消息（`type: 'return'`）在蓝图内改为中性灰（`--ink-muted`）虚线，避免把“返回”误读为“验证成功”。
+
+### 4.1.1 深色图形适配与非颜色覆盖边界
+
+`ArchitectureDiagram`、`SequenceDiagram`、`CycleDiagram` 三个内置图形在 `<Slide dark>`（默认主题深底）和蓝图深色页（`.slide-canvas[data-theme='engineering-blueprint'] .slide--dark`）下均完整适配：
+
+- **深底面板与图注**：外框、面板与图注条底色使用 `--panel-bg` / `--panel-caption-bg`（蓝图深色下为 `--surface-panel-dark: #122139`），边框使用 `--panel-border` / `--line-dark`（`#29405F`）。`SequenceDiagram` 修复了此前深色底文字对比不佳的问题，图注与正文统一使用亮色文字；`CycleDiagram` 在蓝图深色下的 `figcaption` 背景与边框也与面板一致为深色。
+- **亮文字**：主文字用 `--panel-ink`（映射 `--on-dark: #F8FAFC`），次级说明/副标题用 `--panel-muted-ink`（映射 `--on-dark-muted: #A7B4C7`）。
+- **连线与箭头始终同色**：普通/默认连线与箭头用 `--diagram-edge-stroke`（蓝图深色下映射 `--accent-on-dark`，即 `#60A5FA`）；return 线与返回箭头用 `--diagram-edge-return`（蓝图深色下映射 `--on-dark-muted`）；warning/success 分别用 `--diagram-edge-warning` / `--diagram-edge-success`。多色 `<marker>` 与连线共享同一变量，不会出现线蓝箭头白（或线亮箭头暗）的错位。
+- **external 节点深色特殊配色**：蓝图深色下 `kind: 'external'` 使用 `--diagram-node-external-fill: #0e2d33` 底与 `--diagram-node-external-stroke: #2dd4bf` 青绿描边（区别于普通节点的 `--surface-panel-dark` / `#172c4d` 底），其余节点用 `--line-dark` 等深色描边变量。
+- **蓝图只做非颜色排版覆盖**：对这三个图形组件本身，蓝图样式只保留圆角（`--radius-panel`）、字号/字重/字体、间距、线宽（`stroke-width`）、虚线样式（`stroke-dasharray`）等排版覆盖，颜色统一由 §2.4 的语义变量驱动，不再靠高特异性选择器直写元素 `fill` / `stroke`（§4.2 的 `.bp-svg-*` 是另供自定义 SVG 使用的辅助类，不属于组件覆盖）。
 
 ### 4.2 自定义 HTML / SVG 图形的辅助类
 
@@ -195,7 +229,7 @@ const { t } = useSlideI18n()
 | `.bp-svg-box` | SVG 矩形节点：中性灰底、灰描边 |
 | `.bp-svg-box--primary` / `.bp-svg-box--tool` / `.bp-svg-box--risk` | SVG 矩形节点变体：主蓝节点／青绿工具节点／注意橙风险节点（圆角建议 `rx="16"`） |
 | `.bp-svg-edge` / `.bp-svg-edge--return` | SVG 连线：中性色实线箭头／中性色虚线返回线（自行在 `<defs>` 配置 `marker-end` 箭头） |
-| `.bp-svg-text` / `.bp-svg-subtext` | SVG 文字：22px 600 墨色标题／18px 次级说明，`font-family: inherit` 继承框架字体 |
+| `.bp-svg-text` / `.bp-svg-subtext` | SVG 文字：22px 600 墨色标题／18px 次级说明，`font-family: inherit` 继承框架字体（注意：`.bp-svg-subtext` 为 18px 且不在预设 typography `exceptions` 中，开启蓝图字阶 profile 时需配合 `data-font-size-exception` 使用，见 §2.3） |
 
 图标统一使用 `@lucide/vue`，同一页不混用 Emoji 或另一套图标风格。
 
@@ -241,6 +275,6 @@ const { t } = useSlideI18n()
 
 ## 7. 实现边界与后续演进
 
-- 主题样式集中在 `packages/core/src/styles/themes/engineering-blueprint.css`，全部选择器以 `.slide-canvas[data-theme='engineering-blueprint']` 为前缀，优先级高于组件 scoped 样式，无需使用 `!important`。
+- 主题样式集中在 `packages/core/src/styles/themes/engineering-blueprint.css`，全部选择器以 `.slide-canvas[data-theme='engineering-blueprint']` 为前缀，优先级高于组件 scoped 样式，无需使用 `!important`。内置图形组件的颜色优先通过覆盖 `--panel-*` / `--diagram-*` 变量实现（见 §2.4），组件自定义主题时也应沿用这一变量接口。
 - `DeckDefinition.theme`、`SlideViewport.theme` 和 `Slide.density` 都是可选字段；`theme` 属于 `defineDeck` 输入并自动透传到三条渲染路径，无需在页面或外壳手动拼接选择器。
 - 蓝图示例目录 `decks/blueprint/` 已采用按页面聚合结构（`messages.ts`＋`slides/<id>/{Slide.vue,index.ts}`），文案运行时注册到 `decks.blueprint`；主题样式、`theme`／`density` 语义与公共导出已由 `@slidecraft/core` 包承载。可复制的公共页面模板位于仓库 `templates/slides/`（其中 `ArchitectureSlide.vue` 演示蓝图友好的主图布局，`templates/slides/index.ts` 中的 `templateExampleDeck` 演示 `theme: 'engineering-blueprint'` 搭配）。
