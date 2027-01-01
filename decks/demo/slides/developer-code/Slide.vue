@@ -37,7 +37,7 @@ const configEntries = computed(() => tm<ConfigEntry[]>('configEntries'))
   >
     <TwoColumn ratio="1.08fr 0.92fr" :gap="32" align="start">
       <template #left>
-        <Stack :gap="22">
+        <Stack :gap="16">
           <CodeBlock
             :code="code"
             language="typescript"
@@ -50,7 +50,7 @@ const configEntries = computed(() => tm<ConfigEntry[]>('configEntries'))
         </Stack>
       </template>
       <template #right>
-        <Stack :gap="22">
+        <Stack :gap="16">
           <TerminalBlock :entries="terminalEntries" title="PowerShell" :show-exit-code="true" />
           <ConfigBlock :entries="configEntries" format="env" :caption="t('configCaption')" />
         </Stack>

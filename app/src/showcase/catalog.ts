@@ -146,7 +146,7 @@ export const componentCatalog: ComponentCatalogItem[] = [
     name: 'TabPanel',
     category: 'layout',
     source: 'layout/TabPanel.vue',
-    props: ['items: TabPanelItem[]', "defaultActive?: string = ''", "ariaLabel?: string = ''"],
+    props: ['items: TabPanelItem[]', "defaultActive?: string = ''", "ariaLabel?: string = ''", 'activeId?: string', "tabGroupKey?: string = ''"],
     slots: ['<item.id>'],
     code: `<TabPanel
   :items="[
@@ -278,7 +278,7 @@ export const componentCatalog: ComponentCatalogItem[] = [
     name: 'CodeDiff',
     category: 'media',
     source: 'content/CodeDiff.vue',
-    props: ['lines: DiffLine[]', "language?: string = ''", "caption?: string = ''", "oldLabel?: string = 'Before'", "newLabel?: string = 'After'", 'showLineNumbers?: boolean = true', 'wrap?: boolean = true', 'syntax?: boolean = true'],
+    props: ['lines: string | DiffLine[]', "language?: string = ''", "caption?: string = ''", "oldLabel?: string = 'Before'", "newLabel?: string = 'After'", 'showLineNumbers?: boolean = true', 'wrap?: boolean = true', 'syntax?: boolean = true'],
     slots: [],
     code: `<CodeDiff
   :lines="[
@@ -361,7 +361,7 @@ export const componentCatalog: ComponentCatalogItem[] = [
     name: 'ArchitectureDiagram',
     category: 'diagram',
     source: 'content/ArchitectureDiagram.vue',
-    props: ['nodes: ArchitectureNode[]', 'edges?: ArchitectureEdge[] = []', "caption?: string = ''", "ariaLabel?: string = ''", 'width?: number = 1200', 'height?: number = 560'],
+    props: ['nodes: ArchitectureNode[]', 'edges?: ArchitectureEdge[] = []', "caption?: string = ''", "ariaLabel?: string = ''", 'width?: number = 1200', 'height?: number = 560', 'wrap?: boolean = true'],
     slots: [],
     code: `<ArchitectureDiagram
   :nodes="[

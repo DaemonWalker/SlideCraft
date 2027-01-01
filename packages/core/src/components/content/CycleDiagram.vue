@@ -29,8 +29,10 @@ const props = withDefaults(defineProps<{
 const { t } = useI18n()
 
 const markerId = useId()
+const isTruncated = computed(() => props.items.length > 5)
+const isLinear = computed(() => props.items.length < 3)
+const truncationLabel = computed(() => t('app.cycleDiagram.truncated', { total: props.items.length }))
 const items = computed(() => props.items.slice(0, 5))
-const isLinear = computed(() => items.value.length < 3)
 const height = computed(() => isLinear.value ? 320 : 590)
 const hasActiveStep = computed(() => props.activeStep > 0)
 
@@ -106,7 +108,12 @@ watch(() => props.items.length, (count) => {
 </script>
 
 <template>
-  <div class="cycle-diagram">
+  <div
+    class="cycle-diagram"
+    :data-cycle-truncated="isTruncated ? 'true' : undefined"
+    :data-item-count="isTruncated ? String(props.items.length) : undefined"
+    :data-cycle-degraded="isLinear ? 'linear' : undefined"
+  >
     <figure class="cycle-diagram__figure">
       <figcaption v-if="caption">{{ caption }}</figcaption>
       <svg
@@ -185,6 +192,7 @@ watch(() => props.items.length, (count) => {
           </div>
         </foreignObject>
       </svg>
+      <div v-if="isTruncated" class="cycle-diagram__truncation" role="note">{{ truncationLabel }}</div>
     </figure>
     <div v-if="$slots.default" class="cycle-diagram__conclusion"><slot /></div>
   </div>
@@ -208,13 +216,24 @@ watch(() => props.items.length, (count) => {
   border-bottom: 1px solid var(--panel-border);
   color: var(--panel-ink);
   background: var(--panel-caption-bg);
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 700;
 }
 
 .cycle-diagram__figure svg {
   width: 100%;
   height: auto;
+}
+
+.cycle-diagram__truncation {
+  padding: 10px 22px;
+  border-top: 1px solid var(--warning);
+  color: var(--panel-ink);
+  background: var(--surface-warning);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-align: right;
 }
 
 .cycle-diagram__edge {
@@ -243,6 +262,7 @@ watch(() => props.items.length, (count) => {
 
 .cycle-diagram__number {
   fill: var(--panel-on-accent);
+  letter-spacing: 0;
   font-family: var(--font-code);
   font-size: 14px;
   font-weight: 700;
@@ -250,12 +270,14 @@ watch(() => props.items.length, (count) => {
 
 .cycle-diagram__title {
   fill: var(--panel-ink);
+  letter-spacing: 0;
   font-size: 25px;
   font-weight: 700;
 }
 
 .cycle-diagram__description {
   fill: var(--panel-muted-ink);
+  letter-spacing: 0;
   font-size: 16px;
 }
 

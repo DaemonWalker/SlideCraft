@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { prepareHttpTarget, runSession } from '../lifecycle.ts'
-import { validateQaConfig } from '../config.ts'
+import { reportRuntimeExpectationMismatches } from '../runtime-expectations.ts'
 import {
   resolveTargetLocalesStrict,
   resolveTargetSlides,
@@ -67,17 +67,6 @@ export async function runProbesCommand(options: ProbesOptions = {}): Promise<Com
       args: { slides: options.slides, locales: options.locales, baseUrl: options.baseUrl, updateBaseline: Boolean(options.updateBaseline), baselineFile, tolerancePx },
     },
     async (session) => {
-      try {
-        validateQaConfig(config)
-      } catch (error) {
-        session.reporter.addIssue({
-          severity: 'error',
-          rule: 'qa-config-invalid',
-          phase: 'probes',
-          message: error instanceof Error ? error.message : String(error),
-        }, { bypassRules: true })
-        return
-      }
       const configErrors = validateProbesConfig(probes)
       if (!probes.length) configErrors.push('未配置探针：请在 slidecraft.qa.config.ts 的 probes 中声明探针。')
       if (!Number.isFinite(tolerancePx) || tolerancePx < 0) configErrors.push(`容差 probeTolerancePx 必须是非负有限数值，当前为 ${tolerancePx}。`)
@@ -99,6 +88,7 @@ export async function runProbesCommand(options: ProbesOptions = {}): Promise<Com
         viewport,
         trackContext: (c) => session.trackContext(c),
       })
+      if (reportRuntimeExpectationMismatches(session.reporter, config, runtimeInfo, 'probes')) return
       if (!runtimeInfo.slideCount) throw new Error('无法读取课件页数（.app-shell[data-slide-count] 缺失或为 0）。')
 
       let locales: string[]

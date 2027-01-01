@@ -4,6 +4,7 @@ export interface DeckRuntimeInfo {
   slideCount: number
   locales: string[]
   defaultLocale: string
+  deckId: string | null
 }
 
 export const CAPTURE_CSS = `
@@ -129,6 +130,7 @@ export async function readDeckRuntimeInfo(page: Page): Promise<DeckRuntimeInfo> 
       slideCount: Number.isFinite(count) && count > 0 ? count : 0,
       locales,
       defaultLocale,
+      deckId: shell?.getAttribute('data-deck-id') ?? null,
     }
   })
 }

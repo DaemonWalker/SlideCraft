@@ -2,6 +2,8 @@
 
 本文是 `sheets`、`typography`、`probes` 和 `snapshot` 的完整配置契约；命令、通用参数、基础检查、CLI 参数白名单、退出码（`0`/`1`/`2` 与信号 `130`/`143`）、完整 `bypassRules` 规则清单与生命周期见 [@slidecraft/qa README](../README.md)。
 
+> **规则严重度、`strict` 预设与交互态巡检同步说明**：`strictRules`（`preset: 'strict'`）共 7 项 `'error'`：`console-error`、`dom-overflow`、`settle-timeout`、`slidecraft-warning`、`message-key-invalid`、`text-clipped`、`svg-text-overlap`。合并优先级为 `config.rules` 单项 > `preset: 'strict'` > 子配置传入 severity > 默认。`text-clipped` 与 `svg-text-overlap` 在 `visual` 主 pass 运行，默认均为普通规则 `warning`（复用 `domOverflow.excludeSelectors`/`excludeSlides`、`data-qa-allow-overflow`、`data-qa-ignore`、`aria-hidden` 与可见性过滤豁免）。`interactionStates`（默认 `false`，仅 `visual` 有效，CLI `--interaction-states`/`--no-interaction-states` 覆盖 config）开启后在主 pass 正常完成后自动切换 TabPanel 非默认 tab、推进 StepReveal 至完成态并复测原 `slide-overflow`/`dom-overflow`/`typography` 规则（附 `details.state`，截图写 `screenshots/interaction/`，不调用 `addPage`、不改 `pagesChecked`）。完整判定阈值、选择器、排除项与报告 `details` 结构见 [QA README](../README.md)。
+
 ## 缩略拼图 `sheets`
 
 用于 AI 内部走查减少逐张读取 1920×1080 PNG 的成本；**默认不被 `check:visual` 强制生成**（`visual` 保持只产单页 PNG），必须显式运行 `slidecraft-qa sheets`（或配置 `sheets` 后显式运行）。
@@ -10,10 +12,11 @@
   - 默认源目录为 `<outDir>/screenshots/visual`。该目录已有 PNG 时**直接使用，不启动浏览器和 Vite server**。
   - 传 `--from-dir <dir>` 时只读取指定目录：目录不存在报 `sheets-source-dir-missing`（`bypassRules` `error`，不可被 `rules` 屏蔽）非零退出；目录存在但过滤后无匹配 PNG 报 `sheets-no-screenshots`（同样 `bypassRules` `error`）非零退出，不会静默新开浏览器。
   - 未传 `--from-dir` 且默认目录无 PNG 时，默认自动先运行一次 `visual` 再拼图（传 `--no-visual-fallback` 可关闭自动兜底改为报 `sheets-no-screenshots` 非零退出）；传 `--run-visual` 总是先跑 visual。若自动 visual 有硬失败，`sheets` 仍照常把已生成截图拼好供排查，但追加 `error` 级 `sheets-source-visual-failed` 使退出码非零（该规则本身可被 `rules` 覆盖，默认建议保持 `error`）。
+  - **内调 visual 的报告隔离（`--run-visual` 与自动兜底）**：内调 `runVisualCommand` 时传入独立的中间输出目录 `<outDir>/sheets-visual/`，因此 visual 的 `report.json` / `visual-report.json` 写在 `<outDir>/sheets-visual/` 下，**不再覆盖** `<outDir>/report.json`；截图写到 `<outDir>/sheets-visual/screenshots/visual/`。未显式传 `--from-dir` 时，`sheets` 直接把该目录作为 `fromDir`（`sourceDir`）读取 PNG；显式传了 `--from-dir` 时仍从用户指定目录取图。最终 `<outDir>/report.json`（和 `sheets-report.json`）由随后的 `sheets` `runSession` 写出，`command` 恒为 `'sheets'`，其 `details.sourceVisual` 记录内调 visual 的摘要 `{ ok: boolean, runId: string, reportPath: string, pagesChecked: number }`（`reportPath` 指向 `<outDir>/sheets-visual/report.json`）；未内调 visual 时 `details` 不含 `sourceVisual`。
 - 网格参数运行时校验（`validateSheetsOptions` 失败报 `sheets-config-invalid`，`bypassRules` `error`，不可被 `rules` 屏蔽）：
-  - CLI 预检先于运行时校验：CLI 上传 `--columns 0`、`--rows 0`、`--per-sheet 0` 或非整数、越出 `160..1920` 的 `--thumb-width`、越出 `1..100` 的 `--quality`、非 `jpeg|png` 的 `--format`、非法 `--slides` 语法，都直接在 CLI 层返回退出码 `2` 且不写新 `report.json`。
-  - 通过 CLI 预检但违反 `sheets` 更严约束（或来自 `config.sheets` / 程序化调用的越界值）：`columns` 与 `rows` 必须是 `1..8` 的整数（如 CLI `--columns 9` 过 CLI 预检后在此报 `sheets-config-invalid`）、`perSheet` 必须是 `1..columns × rows` 的整数、`thumbWidth` 为 `160..1920` 整数、`format` 为 `'jpeg' | 'png'`、`quality` 在 `1..100` 之间；报错写报告、`report.ok: false`、退出码 `1`（`optionError` 时不启动 visual 兜底）。
-- 元数据识别：优先读 `<outDir>/visual-report.json`（或 `report.json` 且 `command === 'visual'`）的 `pages[]` 精确映射 `pageIndex/pageId/locale`；外部目录或合成图片回退解析文件名 `NN-<pageId>-<locale>.png`（如 `01-cover-zh-CN.png`），无法解析时按序号与文件名兜底（`locale: 'unknown'`）。支持 `--slides` 与 `--locales` 筛选（`--slides` 在此按页码数字过滤截图元数据，`--locales` 按 locale 字符串精确匹配）。
+  - CLI 预检先于运行时校验：CLI 上传 `--columns`/`--rows` 不在 `1..8`、`--per-sheet` 不在 `1..columns×rows`（未传 `--columns`/`--rows` 时按 `3×2=6`）、非整数、越出 `160..1920` 的 `--thumb-width`、越出 `1..100` 的 `--quality`、非 `jpeg|png` 的 `--format`、非法 `--slides` 语法，都直接在 CLI 层返回退出码 `2`，并写本轮 `ok: false` 失败报告（`cli-args-invalid` `bypassRules` `error`）覆盖同名 `report.json`（及合法 `<command>-report.json`）。
+  - 运行时与 schema 校验：来自 `config.sheets` 的字段先由 `validateQaConfig` 在 session 开头按与 `validateSheetsOptions` 一致的数值域校验（`columns`/`rows` `1..8` 整数、`perSheet` `1..columns×rows` 整数、`thumbWidth` `160..1920` 整数、`format` `'jpeg'|'png'`、`quality` `1..100`、`groupByLocale` boolean、`outDir` 非空字符串），不合法发 `qa-config-invalid`（`bypassRules` `error`）退出 `1`，不触发内调 visual。程序化直接传 `options.columns`/`perSheet` 等覆盖值不在 config schema 内，仍由运行时 `validateSheetsOptions` 报 `sheets-config-invalid`（`bypassRules` `error`）退出 `1`（`optionError` 时不启动 visual 兜底）。
+- 元数据识别：本次内调了 visual 时优先读 `<outDir>/sheets-visual/visual-report.json`（或其 `report.json`，要求 `command === 'visual'`）的 `pages[]` 精确映射 `pageIndex/pageId/locale`；未内调 visual 时读 `<outDir>/visual-report.json`（或 `report.json` 且 `command === 'visual'`）。外部目录或合成图片回退解析文件名 `NN-<pageId>-<locale>.png`（如 `01-cover-zh-CN.png`），无法解析时按序号与文件名兜底（`locale: 'unknown'`）。支持 `--slides` 与 `--locales` 筛选（`--slides` 在此按页码数字过滤截图元数据，`--locales` 按 locale 字符串精确匹配）。
 - 网格默认值与尺寸：
   - 默认 `columns: 3`、`rows: 2`、`perSheet: columns × rows`（即 3×2 六宫格）。
   - `thumbWidth` 默认 `640`（16:9 缩略高度自动 `round(thumbWidth * 9/16)`，非 16:9 源图用 `contain` 居中不拉伸变形）；`gap = 24px`，页眉高 `56px`，每格下方标签带高 `38px`。默认整张 JPG 尺寸为 **2016 × 924**（`thumbWidth=640` 时）。
@@ -22,7 +25,7 @@
 - 产物与映射清单（默认写在工作产物目录 `<outDir>/sheets/`；若配置 `sheets.outDir` 则以其为准，否则默认 `sheets` 子目录）：
   - `sheet-01-<locale>.jpg`（或 `.png`；不分组时为 `sheet-01.jpg` 等）等拼图文件；
   - `sheets.json`（写入 `sheetsOutDir`，即默认 `<outDir>/sheets/sheets.json`）：`{ version: 1, generatedAt, sourceDir, columns, rows, perSheet, thumbWidth, thumbHeight, format, groupByLocale, sheets: [{ index, file, locale, width, height, pages: [{ pageIndex, pageId, locale, screenshot, file }] }] }`。路径字段口径按源码精确说明：拼图项 `sheets[i].file` 为 `path.posix.join(path.basename(sheetsOutDir), fileName)`（默认形如 `sheets/sheet-01-zh-CN.jpg`，是 `outDir` 下的相对路径写法，直接相对 `sheets.json` 所在目录拼接会多一层 `sheets/`；最稳是用 `path.join(path.dirname(sheetsJsonPath), path.basename(item.file))` 或读报告 `details.sheets` 中各项附带的 `absolutePath`）；`pages[j]` 回查单页原图时用 `path.join(sourceDir, pages[j].file)`（`pages[j].file` 为源单页 PNG 纯文件名，`pages[j].screenshot` 为 `<basename(fromDir)>/<文件名>`）。AI 先看拼图再按 `sheets.json` 里的 `pageIndex` / `file` 回查单页原图。
-  - 报告写入 `report.details.sheetsDir` / `manifestFile` / `sheets` / `sheetsCount`（以及 `sourceImageCount`、`visualFailed`），并记录 info 规则 `sheets-generated`（可被 `rules` 调）；`pages` 数组不添加拼图行，因此 `pagesChecked` 与 `checksRun` 都不计拼图产物页。
+  - 报告写入 `report.details.sheetsDir` / `manifestFile` / `sheets` / `sheetsCount`（以及 `sourceImageCount`、`visualFailed`，内调 visual 时另有 `sourceVisual` 摘要），并记录 info 规则 `sheets-generated`（可被 `rules` 调）；`pages` 数组不添加拼图行，因此 `pagesChecked` 与 `checksRun` 都不计拼图产物页。
 
 ## 可配置字重与最小字号 `typography`（含蓝图可选 profile）
 
@@ -50,8 +53,8 @@ typography: {
 
 扫描规则（浏览器内 `collectTypographyFindingsInBrowser`，自包含函数）：
 
-- 在 `scopeSelector` 根及其所有后代中查找**含非空直属文本节点**的元素（支持 HTML 与 SVG `<text>`/`<tspan>`）。`scopeSelector` 语法无效或未匹配到元素、以及 `exceptions` 中含无效选择器时会抛错，由 `runSession` 记 `qa-exception`（默认 `error`）非零退出。
-- 跳过不可见元素：`display: none`、`visibility: hidden/collapse`、任一祖先链 `opacity < 0.05`、`getClientRects()` 为空或宽高为 0，以及带 `data-qa-ignore` 或位于 `aria-hidden="true"` 内的元素。
+- 在 `scopeSelector` 根及其所有后代中查找**含非空直属文本节点**的元素（支持 HTML 与 SVG `<text>`/`<tspan>`）。`scopeSelector` 语法无效或未匹配到元素、以及 `exceptions` 中含无效选择器时会在 visual 主 pass 单页测量段内抛错，被单页 `try/catch` 捕获记为 `page-evaluation-failed`（默认 `error`，带 `pageIndex`/`pageId`/`details.stack`）并继续检查后续页，最终非零退出。
+- 跳过不可见元素：`display: none`、`visibility: hidden/collapse`、任一祖先链 `opacity < 0.05`、`getClientRects()` 为空或宽高为 0、屏读专用 1×1 绝对定位裁剪文本（如 `clip: rect(0,0,0,0)` 的 `.sr-only`），以及带 `data-qa-ignore` 或位于 `aria-hidden="true"` 内的元素。
 - 直接读取 `window.getComputedStyle(el)` 的 `font-size`（逻辑 CSS px，CSS transform 不影响 computed 值）与 `font-weight`（解析数值，非数值兜底 400）。
 - 父子/祖孙同文本去重：若某候选元素的祖先候选与其规范化 `textContent` 完全相同，只保留最内层（最具体）候选；候选本身按直属文本判定，避免父容器与子 `span` 重复报告同一段文本；同一 `(selector, rule)` 去重。
 - 违规报告：`typography-font-weight` 与 `typography-font-size`（`phase: 'typography'`），`severity` 取配置（默认 `error`，开启后默认硬失败退出码 1）。每条 issue 带 `pageId`/`slideId`、`pageIndex`、`locale`、`selector`、`screenshot` 与 `details: { fontWeight, fontSize, allowedFontWeights, minFontSize, text }`（字重违规带有效 `allowedFontWeights`，字号违规带有效 `minFontSize`），消息同时写明实际值与期望值。`pages` 中 `phase: 'typography'` 条目独立汇总（`ok`/`issueCount`/`warningCount`），不计入 `summary.pagesChecked`。
@@ -59,9 +62,9 @@ typography: {
 **工程蓝图可选 profile**（导出常量 `engineeringBlueprintTypographyProfile`，也可在 `typography.preset: 'engineering-blueprint'` 引用；定义在 `src/typography.ts` 并从包根导出）：
 
 - 对应[工程蓝图主题 §2.3](../../../docs/engineering-blueprint.md) 规范：`allowedFontWeights: [400, 600, 700, 800]`、`minFontSize: 20`、`severity: 'error'`。
-- 预设 `exceptions` 数组与 `src/typography.ts` 逐字一致，**共 16 项**（注意是 CSS 选择器原样匹配，不是前缀简写）：
-  `.slide__eyebrow`、`.slide__duration`、`.slide__footer`、`.title-layout__eyebrow`、`.tag-list`、`.callout strong`、`.metric__label`、`.process-layout__number`、`.bp-number`、`.code-block__caption`、`.architecture-diagram figcaption`、`.sequence-diagram figcaption`、`.cycle-diagram__figure figcaption`、`.sequence-diagram__message-label`、`.architecture-diagram__node-description`、`[data-font-size-exception]`。
-- **关于 `.architecture-diagram__node-description` 的如实说明**：实测发现 `ArchitectureDiagram` 组件内部 SVG 节点次级描述固定为 `14px / 400`（组件内部固定图形排版，非普通正文或 HTML 标签；设为 18px 会撑破节点框）。profile 未篡改文档 20px 正文标准，也未把它当正文放行，而是把这一个具体组件内部 SVG 次级说明类名显式列入语义例外；其余任何非例外元素 `< 20px`（包括放入例外元素内部的更小字号若配置了 `exceptionMinFontSize`）与任何白名单外字重仍按 `error` 报错。蓝图课件的自定义编号标签（如 `outline-index`、`arch-notes__index`）通过添加语义属性 `data-font-size-exception` 纳入 18px 标签例外，而不是写业务 class 通配。
+- 预设 `exceptions` 数组与 `src/typography.ts` 逐字一致，**共 37 项**（覆盖 HTML 元信息 caption/标签与 SVG 内部几何标签；CSS 选择器原样匹配，不是前缀简写）：
+  .slide__eyebrow、.slide__duration、.slide__footer、.title-layout__eyebrow、.tag-list、.callout strong、.metric__label、.process-layout__number、.bp-number、.code-block__caption、.code-diff__caption、.code-diff__versions、.terminal-block__header、.terminal-block__exit、.config-block__header、.config-block__secret、.request-response__caption、.http-panel__label、.http-panel__method、.http-panel__duration、.http-panel__section h3、.attachment-download__meta、.image-figure__caption、.timeline__meta、.example-flow__unified-heading、.architecture-diagram figcaption、.sequence-diagram figcaption、.cycle-diagram__figure figcaption、.cycle-diagram__truncation、.sequence-diagram__message-label、.sequence-diagram__participant-subtitle、.architecture-diagram__edge-label、.architecture-diagram__node-description、.cycle-diagram__number、.cycle-diagram__description、.bp-svg-subtext、[data-font-size-exception]。
+- **例外与字重的关系**：`exceptions` 只豁免 `minFontSize`（若用户另行配置了 `exceptionMinFontSize`，则所有例外——预设与自定义合计——统一改用该字号下限，见 `exceptionMinFontSize` 说明），**不豁免字重白名单**：例外内文字仍须满足 `allowedFontWeights: [400, 600, 700, 800]`。例如 `.code-diff__versions`（16px）与 SVG 标签（14–18px）可豁免字号，但若内部 `strong` 因 `bolder` 计算出 900 字重仍会报 `typography-font-weight`。内置 `CodeBlock`/`CodeDiff` 代码正文在蓝图下为 22px（≥20px 无需例外）。自定义 18px 短标签仍推荐用 `data-font-size-exception` 或具体 class 追加，不用业务通配。
 - 内置 `decks/blueprint` 和外置 `examples/external-blueprint` 均已启用该预设并通过 visual；默认主题与未声明 preset 的课件完全不加载此 profile。
 
 ## 自定义选择器探针与测量基线 `probes`
@@ -150,7 +153,7 @@ export default {
 
 用于「只改样式、不改文案和页序」等任务的前后保真验证。不使用 `cp -r` 整目录备份、不使用 `mtime` 判断修改、也不用正则抽取 Vue 文本冒充内容对比。
 
-- 内容加载方式：复用 `content` 的 Vite SSR 加载机制（`createContentCheckServer(cwd)`：`configFile: false`、`attachmentLimits()` + `vue()`、`resolve.dedupe: ['vue']`，随后 `listen` 系统分配空闲端口，`ssrLoadModule`）。server 登记到统一 `runSession` 生命周期：正常/异常/`finally`/`SIGINT`/`SIGTERM` 均幂等关闭。加载后先运行 `validateDeckDefinition`，结构不合法直接抛错记 `qa-exception`（默认 `error`）非零且不写快照。
+- 内容加载方式：复用 `content` 的 Vite SSR 加载机制（`createContentCheckServer(cwd)`：`configFile: false`、`attachmentLimits()` + `vue()`、`resolve.dedupe: ['vue']`，随后 `listen` 系统分配空闲端口，`ssrLoadModule`）。server 登记到统一 `runSession` 生命周期：正常/异常/`finally`/`SIGINT`/`SIGTERM` 均幂等关闭。加载后先运行 `validateDeckDefinition`，结构不合法直接抛错记 `qa-exception`（`bypassRules` `error`，不可被 `rules` 关闭）非零且不写快照。
 - 快照内容（`version: 1` JSON，`DeckSnapshotFile`）：
   - `slideIds`：运行时解析后的页面 `id` 顺序数组；
   - `content`：按 `<slideId>` 键保存每页**各语言完整 `content` 纯数据**（深拷贝为纯 JSON，无函数/组件实例）；

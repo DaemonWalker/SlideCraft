@@ -1,5 +1,6 @@
 import { DECK_THEMES, SLIDE_DENSITIES, SUPPORTED_LOCALES } from './constants.ts'
-import { checkStaticDensity } from './static.ts'
+import { checkSlideSelfReference, checkStaticDensity, checkStaticProps } from './static.ts'
+import { checkSlideI18nContent } from './i18n-check.ts'
 import { pushIssue, type ContentIssue } from './types.ts'
 
 export const isPlainObject = (value: unknown): value is Record<string, unknown> => {
@@ -10,24 +11,30 @@ export const isPlainObject = (value: unknown): value is Record<string, unknown> 
 
 const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0
 
-const findInvalidMessageValue = (value: unknown, currentPath = ''): string | null => {
+export const findInvalidMessageValue = (value: unknown, currentPath = '', ancestors = new Set<object>()): string | null => {
   if (typeof value === 'string' || typeof value === 'boolean') return null
   if (typeof value === 'number' && Number.isFinite(value)) return null
-  if (Array.isArray(value)) {
-    for (let i = 0; i < value.length; i += 1) {
-      const found = findInvalidMessageValue(value[i], `${currentPath}[${i}]`)
-      if (found) return found
+  if (Array.isArray(value) || isPlainObject(value)) {
+    if (ancestors.has(value)) return currentPath || '<value>'
+    ancestors.add(value)
+    try {
+      if (Array.isArray(value)) {
+        for (let i = 0; i < value.length; i += 1) {
+          const found = findInvalidMessageValue(value[i], `${currentPath}[${i}]`, ancestors)
+          if (found) return found
+        }
+        return null
+      }
+      for (const [key, child] of Object.entries(value)) {
+        if (child === undefined) return currentPath ? `${currentPath}.${key}` : key
+        const childPath = currentPath ? `${currentPath}.${key}` : key
+        const found = findInvalidMessageValue(child, childPath, ancestors)
+        if (found) return found
+      }
+      return null
+    } finally {
+      ancestors.delete(value)
     }
-    return null
-  }
-  if (isPlainObject(value)) {
-    for (const [key, child] of Object.entries(value)) {
-      if (child === undefined) return currentPath ? `${currentPath}.${key}` : key
-      const childPath = currentPath ? `${currentPath}.${key}` : key
-      const found = findInvalidMessageValue(child, childPath)
-      if (found) return found
-    }
-    return null
   }
   return currentPath || '<value>'
 }
@@ -36,7 +43,7 @@ const isValidComponent = (component: unknown) => (
   typeof component === 'function' || (component !== null && typeof component === 'object')
 )
 
-export function validateDeckDefinition(deck: unknown, options: { file?: string; cwd?: string } = {}): ContentIssue[] {
+export function validateDeckDefinition(deck: unknown, options: { file?: string; cwd?: string; requireNotes?: boolean } = {}): ContentIssue[] {
   const file = options.file ?? '<deck>'
   const errors: ContentIssue[] = []
 
@@ -260,6 +267,9 @@ export function validateDeckDefinition(deck: unknown, options: { file?: string; 
       })
     } else {
       checkStaticDensity(slide.component, { file, cwd: options.cwd, slideId, defaultLocale: errorLocale }, errors)
+      checkStaticProps(slide.component, { file, cwd: options.cwd, slideId, defaultLocale: errorLocale }, errors)
+      checkSlideSelfReference(slide.component, { file, cwd: options.cwd, slideId, defaultLocale: errorLocale }, errors)
+      checkSlideI18nContent(slide.component, { file, cwd: options.cwd, slideId, defaultLocale: errorLocale, content: slide.content }, errors)
     }
 
     if (!isPlainObject(slide.content)) {
@@ -353,6 +363,28 @@ export function validateDeckDefinition(deck: unknown, options: { file?: string; 
           message: `页面 ${slideId} 的 ${badPath} 不符合 MessageValue 规则（仅支持字符串、有限数字、布尔、数组和普通对象）。`,
           suggestion: '把该字段改为纯数据；数组元素和嵌套属性也都不能包含函数、null、undefined 或组件实例。',
         })
+      }
+    }
+
+    if (options.requireNotes) {
+      const requiredLocales = [...new Set([defaultLocale, ...(Array.isArray(deck.locales) ? deck.locales : [])])]
+      for (const lang of requiredLocales) {
+        if (typeof lang !== 'string' || !SUPPORTED_LOCALES.includes(lang)) continue
+        const localeContent = content[lang]
+        if (localeContent !== undefined && !isPlainObject(localeContent)) continue
+        const notes = isPlainObject(localeContent) ? localeContent.notes : undefined
+        if (typeof notes !== 'string' || notes.trim().length === 0) {
+          pushIssue(errors, {
+            rule: 'content-notes-missing',
+            severity: 'error',
+            file,
+            locale: lang,
+            slideId,
+            path: `content.${lang}.notes`,
+            message: `页面 "${slideId}" 在语言 ${lang} 下缺少非空讲师备注 notes（要求 trim 后非空字符串）。`,
+            suggestion: `在 content['${lang}'] 中填写非空 notes，或将 QA 配置 requireNotes 设为 false（默认 false）。`,
+          })
+        }
       }
     }
   })

@@ -43,7 +43,7 @@ test('组件内置 label 与 SVG aria-label 三语 SSR 契约（Vite middleware 
     const [
       TagList, ConfigBlock, RequestResponse,
       CycleDiagram, ArchitectureDiagram, SequenceDiagram,
-      TypewriterText, StepReveal, SectionLayout,
+      TypewriterText, StepReveal, SectionLayout, CodeDiff, Card, Callout,
     ] = await Promise.all([
       loadComp('TagList'),
       loadComp('ConfigBlock'),
@@ -54,6 +54,9 @@ test('组件内置 label 与 SVG aria-label 三语 SSR 契约（Vite middleware 
       loadComp('TypewriterText'),
       loadComp('StepReveal'),
       loadComp('SectionLayout', 'layout'),
+      loadComp('CodeDiff'),
+      loadComp('Card'),
+      loadComp('Callout'),
     ])
 
     const render = (component, props = {}) => renderToString(createSSRApp({
@@ -162,6 +165,74 @@ test('组件内置 label 与 SVG aria-label 三语 SSR 契约（Vite middleware 
           assert.ok(withExplicit.includes('aria-label="Explicit aria"'))
         }
       }
+    })
+
+    await t.test('CycleDiagram 超 5 截断标记与三语生产可见提示、<3 横向降级标记', async () => {
+      const items = ['一', '二', '三', '四', '五', '六'].map((title) => ({ title }))
+      const expected = {
+        'zh-CN': '仅显示前 5 步，共 6 步，请拆页',
+        ja: '先頭 5 ステップのみ表示しています（全 6 ステップ）。スライドを分割してください',
+        en: 'Showing the first 5 of 6 steps. Split into multiple slides.',
+      }
+      for (const [locale, label] of Object.entries(expected)) {
+        i18n.setLocale(locale)
+        const html = await render(CycleDiagram, { items })
+        assert.ok(html.includes('data-cycle-truncated="true"'))
+        assert.ok(html.includes('data-item-count="6"'))
+        assert.ok(html.includes(label), `${locale} 截断提示缺失：${html}`)
+        assert.equal(countOccurrences(html, 'class="cycle-diagram__node"'), 5)
+      }
+      i18n.setLocale('zh-CN')
+      const linear = await render(CycleDiagram, { items: items.slice(0, 2) })
+      assert.ok(linear.includes('data-cycle-degraded="linear"'))
+      assert.ok(!linear.includes('data-cycle-truncated'))
+    })
+
+    await t.test('CodeDiff 支持字符串、CRLF 归一化、空串为空数组与字符串元素容错，非法类型清晰抛错', async () => {
+      const html = await render(CodeDiff, { lines: 'const a = 1\r\nconst b = 2', syntax: false })
+      assert.equal(countOccurrences(html, 'code-diff__line--context'), 2)
+      const empty = await render(CodeDiff, { lines: '' })
+      assert.equal(countOccurrences(empty, 'code-diff__line--context'), 0)
+      const mixed = await render(CodeDiff, { lines: ['raw line', { type: 'added', content: 'new line' }] })
+      assert.equal(countOccurrences(mixed, 'code-diff__line--context'), 1)
+      assert.equal(countOccurrences(mixed, 'code-diff__line--added'), 1)
+      await assert.rejects(render(CodeDiff, { lines: 42 }), /CodeDiff lines 必须是代码字符串或 DiffLine 数组/)
+      await assert.rejects(render(CodeDiff, { lines: [42] }), /数组元素必须是字符串或含字符串 content/)
+    })
+
+    await t.test('ArchitectureDiagram wrap 折行 tspan、截断 id 标记与 Card/Callout tone validator', async () => {
+      const html = await render(ArchitectureDiagram, {
+        nodes: [{
+          id: 'long-node',
+          title: '这是一个长度明显超过默认节点宽度限制需要折行的长标题',
+          description: '这段说明文字同样很长用于验证两行折行与超出最大行数时的省略号截断行为以及节点标识输出',
+          x: 200,
+          y: 120,
+        }],
+      })
+      assert.ok(html.includes('data-node-text-truncated="long-node"'))
+      assert.ok(html.includes('<tspan'))
+      assert.ok(html.includes('…'))
+
+      assert.equal(Card.props.tone.validator('accent'), true)
+      assert.equal(Card.props.tone.validator('blue'), false)
+      assert.equal(Callout.props.tone.validator('default'), false)
+      assert.equal(Callout.props.tone.validator('success'), true)
+    })
+
+    await t.test('SequenceDiagram 丢弃非法消息时输出数量标记且不保留空白槽位', async () => {
+      const html = await render(SequenceDiagram, {
+        participants: [{ id: 'a', title: 'A', subtitle: 'sub' }, { id: 'b', title: 'B' }],
+        showNumbers: false,
+        messages: [
+          { from: 'a', to: 'b', label: 'ok' },
+          { from: 'missing', to: 'b', label: 'drop' },
+        ],
+      })
+      assert.ok(html.includes('data-sequence-dropped-messages="1"'))
+      assert.ok(html.includes('viewBox="0 0 1200 240"'), html.slice(0, 300))
+      assert.ok(html.includes('>ok</text>'))
+      assert.ok(!html.includes('>drop</text>'))
     })
 
     await t.test('SectionLayout 不传 description 时不渲染 p，传入时正常渲染', async () => {

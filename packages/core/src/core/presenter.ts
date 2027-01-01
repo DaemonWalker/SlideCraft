@@ -27,7 +27,15 @@ type ScreenFullscreenElement = HTMLElement & {
 export type PresenterMessage =
   | { type: 'presenter-ready' }
   | { type: 'audience-ready' }
-  | { type: 'state'; slideIndex: number; locale: Locale }
+  | {
+    type: 'state'
+    slideIndex: number
+    locale: Locale
+    steps?: Record<string, number>
+    activeTabs?: Record<string, string>
+    preview?: { slideId: string; src: string } | null
+    previewSeq?: number
+  }
   | { type: 'heartbeat' }
   | { type: 'exit' }
 

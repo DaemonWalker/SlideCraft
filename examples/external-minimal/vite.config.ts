@@ -8,8 +8,8 @@ export default defineConfig({
   base: './',
   plugins: [attachmentLimits(), vue(), viteSingleFile(), moduleGraphGuard()],
   resolve: {
-    // Required for source-distributed @slidecraft/core (and local file: links):
-    // guarantees all packages share this project's single Vue runtime.
+    // Required for local file: symlinks (realpath outside this project):
+    // guarantees prebuilt @slidecraft/core dist and this project share one Vue runtime.
     dedupe: ['vue'],
   },
   build: {

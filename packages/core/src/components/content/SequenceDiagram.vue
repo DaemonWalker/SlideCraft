@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, useId, watch } from 'vue'
 import { useI18n } from '../../i18n'
 import type { SemanticTone } from '../types'
+import { computeSequenceLayout } from './sequenceLayout.ts'
 
 export interface SequenceParticipant {
   id: string
@@ -36,7 +37,12 @@ const props = withDefaults(defineProps<{
 const { t } = useI18n()
 
 const markerId = useId()
-const height = computed(() => 164 + props.messages.length * props.messageGap)
+const layout = computed(() => computeSequenceLayout({
+  messages: props.messages,
+  participantIds: new Set(props.participants.map((participant) => participant.id)),
+  messageGap: props.messageGap,
+}))
+const height = computed(() => layout.value.height)
 const participants = computed(() => {
   const count = Math.max(props.participants.length, 1)
   const boxWidth = Math.min(220, props.width / count - 36)
@@ -48,15 +54,16 @@ const participants = computed(() => {
   }))
 })
 const participantMap = computed(() => new Map(participants.value.map((participant) => [participant.id, participant])))
-const messages = computed(() => props.messages.flatMap((message, index) => {
+const messages = computed(() => layout.value.items.flatMap((item) => {
+  const { message } = item
   const from = participantMap.value.get(message.from)
   const to = participantMap.value.get(message.to)
   if (!from || !to) return []
-  const y = 128 + index * props.messageGap
-  const self = from.id === to.id
+  const y = item.y
+  const self = item.self
   return [{
     ...message,
-    index,
+    index: item.index,
     fromX: from.x,
     toX: to.x,
     y,
@@ -64,15 +71,28 @@ const messages = computed(() => props.messages.flatMap((message, index) => {
     type: message.type ?? 'sync',
     path: self ? `M ${from.x} ${y} L ${from.x + 58} ${y} L ${from.x + 58} ${y + 34} L ${from.x} ${y + 34}` : `M ${from.x} ${y} L ${to.x} ${y}`,
     labelX: self ? from.x + 70 : (from.x + to.x) / 2,
-    labelY: self ? y + 22 : y - 11,
+    labelY: item.labelY,
     labelAnchor: self ? 'start' : 'middle',
-    labelText: props.showNumbers ? `${index + 1}. ${message.label}` : message.label,
+    labelText: props.showNumbers ? `${item.index + 1}. ${message.label}` : message.label,
   }]
 }))
+
+watch(() => [layout.value.droppedCount, layout.value.effectiveGap, props.messageGap] as const, ([dropped, effectiveGap, rawGap]) => {
+  if (!import.meta.env.DEV) return
+  if (dropped > 0) {
+    console.warn(`[SlideCraft] SequenceDiagram 有 ${dropped} 条消息的 from/to 未匹配参与者 id，已丢弃且不计入行高，请检查 from/to 是否匹配参与者 id。`)
+  }
+  if (rawGap < effectiveGap) {
+    console.warn(`[SlideCraft] SequenceDiagram messageGap=${rawGap} 小于最小安全间距 ${effectiveGap}，已收敛为 ${effectiveGap}。`)
+  }
+}, { immediate: true })
 </script>
 
 <template>
-  <figure class="sequence-diagram">
+  <figure
+    class="sequence-diagram"
+    :data-sequence-dropped-messages="layout.droppedCount > 0 ? String(layout.droppedCount) : undefined"
+  >
     <figcaption v-if="caption">{{ caption }}</figcaption>
     <svg
       :viewBox="`0 0 ${width} ${height}`"
@@ -99,7 +119,7 @@ const messages = computed(() => props.messages.flatMap((message, index) => {
           class="sequence-diagram__participant"
           :class="`sequence-diagram__participant--${participant.tone}`"
         />
-        <text :x="participant.x" :y="participant.subtitle ? 45 : 56" class="sequence-diagram__participant-title" text-anchor="middle">{{ participant.title }}</text>
+        <text :x="participant.x" :y="participant.subtitle ? 44 : 56" class="sequence-diagram__participant-title" text-anchor="middle">{{ participant.title }}</text>
         <text v-if="participant.subtitle" :x="participant.x" :y="68" class="sequence-diagram__participant-subtitle" text-anchor="middle">{{ participant.subtitle }}</text>
       </g>
       <g v-for="message in messages" :key="message.index">
@@ -129,7 +149,7 @@ const messages = computed(() => props.messages.flatMap((message, index) => {
   border-bottom: 1px solid var(--panel-border);
   color: var(--panel-ink);
   background: var(--panel-caption-bg);
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 700;
 }
 
@@ -157,14 +177,16 @@ const messages = computed(() => props.messages.flatMap((message, index) => {
 
 .sequence-diagram__participant-title {
   fill: var(--panel-ink);
-  font-size: 19px;
+  letter-spacing: 0;
+  font-size: 22px;
   font-weight: 700;
 }
 
 .sequence-diagram__participant-subtitle {
   fill: var(--panel-muted-ink);
+  letter-spacing: 0;
   font-family: var(--font-code);
-  font-size: 13px;
+  font-size: 14px;
 }
 
 .sequence-diagram__message {
@@ -180,6 +202,7 @@ const messages = computed(() => props.messages.flatMap((message, index) => {
 
 .sequence-diagram__message-label {
   fill: var(--panel-ink);
+  letter-spacing: 0;
   stroke: var(--diagram-label-halo);
   stroke-width: 6px;
   paint-order: stroke;

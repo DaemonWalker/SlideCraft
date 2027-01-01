@@ -64,7 +64,7 @@ withDefaults(defineProps<{
   margin-top: 34px;
   color: var(--on-dark);
   font-size: 84px;
-  font-weight: 760;
+  font-weight: 700;
   letter-spacing: -0.045em;
   line-height: 1.15;
 }

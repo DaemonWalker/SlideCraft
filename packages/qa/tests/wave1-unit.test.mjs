@@ -149,7 +149,7 @@ test('validateSheetsOptions 与 CLI --slides / 数值预检纯函数', () => {
   }
 })
 
-test('runCli 白名单与参数预检在启动 session / 写报告前返回退出码 2', async () => {
+test('runCli 白名单与参数预检在启动 session 前返回退出码 2，并写本轮失败报告覆盖同名报告', async () => {
   const cases = [
     ['smoke', '--slides', '1'],
     ['smoke', '--locales', 'en'],
@@ -176,21 +176,47 @@ test('runCli 白名单与参数预检在启动 session / 写报告前返回退�
   ]
   for (let i = 0; i < cases.length; i += 1) {
     const outDir = path.join(tmpRoot, `cli-early-${i}`)
+    fs.mkdirSync(outDir, { recursive: true })
+    fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify({ ok: true, command: cases[i][0], runId: 'stale-pass' }), 'utf8')
+    const beforeMs = Date.now()
     const code = await runCli([...cases[i], '--out-dir', outDir])
     assert.equal(code, 2, `${JSON.stringify(cases[i])} 期望退出码 2`)
-    assert.equal(fs.existsSync(path.join(outDir, 'report.json')), false, `退出 2 不应写 report.json：${cases[i]}`)
+    const report = JSON.parse(fs.readFileSync(path.join(outDir, 'report.json'), 'utf8'))
+    assert.equal(report.ok, false, `退出 2 必须覆盖旧 PASS report.json：${cases[i]}`)
+    assert.equal(report.command, cases[i][0])
+    assert.ok(typeof report.runId === 'string' && report.runId !== 'stale-pass')
+    assert.ok(Date.parse(report.startedAt) >= beforeMs - 1000 && Date.parse(report.finishedAt) >= Date.parse(report.startedAt))
+    assert.equal(report.summary.pagesChecked, 0)
+    assert.equal(report.issues.length, 1)
+    assert.equal(report.issues[0].rule, 'cli-args-invalid')
+    assert.equal(report.issues[0].severity, 'error')
+    assert.ok(report.issues[0].suggestion.includes('--help'))
+    const commandReport = JSON.parse(fs.readFileSync(path.join(outDir, `${cases[i][0]}-report.json`), 'utf8'))
+    assert.equal(commandReport.runId, report.runId)
+    assert.equal(commandReport.ok, false)
+    assert.deepEqual(fs.readdirSync(outDir).sort(), ['report.json', `${cases[i][0]}-report.json`].sort())
   }
   assert.equal(fs.existsSync(path.join(tmpRoot, '.slidecraft-qa')), false)
 })
 
-test('CLI 配置加载 schema 失败返回 1 且不写 report.json、不启动 server', async () => {
+test('CLI 配置加载 schema 失败返回 1，写 qa-config-invalid 失败报告覆盖旧报告且不启动 server', async () => {
   const dir = mkSubDir('cli-bad-config')
   const cfgPath = path.join(dir, 'bad.config.mjs')
   fs.writeFileSync(cfgPath, `export default { settleTimeoutMs: 0 }\n`, 'utf8')
   const outDir = path.join(dir, 'out')
+  fs.mkdirSync(outDir, { recursive: true })
+  fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify({ ok: true, command: 'visual', runId: 'stale-config-pass' }), 'utf8')
   const code = await runCli(['visual', '--config', cfgPath, '--out-dir', outDir])
   assert.equal(code, 1)
-  assert.equal(fs.existsSync(path.join(outDir, 'report.json')), false)
+  const report = JSON.parse(fs.readFileSync(path.join(outDir, 'report.json'), 'utf8'))
+  assert.equal(report.ok, false)
+  assert.equal(report.command, 'visual')
+  assert.notEqual(report.runId, 'stale-config-pass')
+  assert.equal(report.issues.length, 1)
+  assert.equal(report.issues[0].rule, 'qa-config-invalid')
+  assert.equal(report.issues[0].severity, 'error')
+  assert.ok(report.issues[0].message.includes('settleTimeoutMs'))
+  assert.equal(JSON.parse(fs.readFileSync(path.join(outDir, 'visual-report.json'), 'utf8')).runId, report.runId)
 })
 
 test('程序化命令 config 与 probes 前置错误写报告且不受 rules.off 屏蔽、不启动 server', async () => {

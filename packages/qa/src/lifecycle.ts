@@ -2,6 +2,7 @@ import type { Browser, BrowserContext } from 'playwright-core'
 import { launchEdge, probeBaseUrl, QaSetupError } from './browser.ts'
 import { resolveViteConfigFile, startQaServer, type QaServerHandle } from './server.ts'
 import { QaReporter } from './reporter.ts'
+import { validateQaConfig } from './config.ts'
 import type { CommandResult, QaConfig } from './types.ts'
 
 export interface SessionContext {
@@ -13,6 +14,7 @@ export interface SessionContext {
   reporter: QaReporter
   signal: AbortSignal
   interruptedSignal?: string
+  setPhase: (phase: string) => void
   setServer: (handle: QaServerHandle) => void
   setBrowser: (browser: Browser) => void
   trackContext: <T extends BrowserContext>(context: T) => T
@@ -127,6 +129,7 @@ export async function runSession(
     reporter,
     signal: abortController.signal,
     cleanupDone: false,
+    setPhase: (phase) => { reporter.phase = phase },
     setServer: (handle) => { serverHandle = handle },
     setBrowser: (b) => { browser = b; session.browser = b },
     trackContext: (context) => {
@@ -178,8 +181,27 @@ export async function runSession(
   }
 
   try {
-    await body(session)
-    if (session.signal.aborted) noteInterrupted()
+    let configErrorMessage: string | undefined
+    try {
+      validateQaConfig(opts.config ?? {})
+    } catch (error) {
+      configErrorMessage = error instanceof Error ? error.message : String(error)
+    }
+    if (configErrorMessage !== undefined) {
+      if (opts.command === 'visual') {
+        reporter.coverage = { reducedMotionSkipped: true, reducedMotionSkipReason: 'qa-config-invalid' }
+      }
+      reporter.addIssue({
+        severity: 'error',
+        rule: 'qa-config-invalid',
+        phase: opts.command,
+        message: configErrorMessage,
+        details: { failureStage: 'session-config-validation', originalError: configErrorMessage },
+      }, { bypassRules: true })
+    } else {
+      await body(session)
+      if (session.signal.aborted) noteInterrupted()
+    }
   } catch (error) {
     if (session.signal.aborted) {
       noteInterrupted()
@@ -195,10 +217,10 @@ export async function runSession(
       reporter.addIssue({
         severity: 'error',
         rule: 'qa-exception',
-        phase: opts.command,
+        phase: reporter.phase,
         message: error instanceof Error ? error.message : String(error),
         details: error instanceof Error && error.stack ? { stack: error.stack.slice(0, 2000) } : undefined,
-      })
+      }, { bypassRules: true })
     }
   } finally {
     try {

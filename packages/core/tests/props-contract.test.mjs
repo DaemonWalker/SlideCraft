@@ -95,8 +95,10 @@ test('共享类型 StepItem / SemanticTone 定义与收敛一致', () => {
     assert.ok(source.includes(`export interface ${name} extends StepItem {}`), `${file} ${name} 应继承 StepItem`)
   }
 
-  assert.match(readCore('src/components/content/Card.vue'), /tone\?: SemanticTone/)
-  assert.match(readCore('src/components/content/Callout.vue'), /tone\?: Exclude<SemanticTone, 'default'>/)
+  assert.match(readCore('src/components/content/Card.vue'), /type: String as PropType<SemanticTone>/)
+  assert.match(readCore('src/components/content/Card.vue'), /validator: \(value: string\)/)
+  assert.match(readCore('src/components/content/Callout.vue'), /PropType<Exclude<SemanticTone, 'default'>>/)
+  assert.match(readCore('src/components/content/Callout.vue'), /validator: \(value: string\)/)
   assert.match(readCore('src/components/content/SequenceDiagram.vue'), /tone\?: SemanticTone/)
 })
 

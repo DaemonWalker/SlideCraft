@@ -248,3 +248,32 @@ html[lang='en'] .slide__subtitle {
     animation: none !important;
   }
 }
+
+.slide-canvas .slide__title,
+.slide-canvas .title-layout__title,
+.slide-canvas .section-layout h1,
+.slide-canvas .content-card__title,
+.slide-canvas .comparison-layout__panel h3,
+.slide-canvas .process-layout__step strong,
+.slide-canvas .flow-diagram__node strong,
+.slide-canvas .step-reveal__title,
+.slide-canvas .timeline li strong {
+  text-wrap: balance;
+}
+
+.slide-canvas .slide__subtitle,
+.slide-canvas .title-layout__subtitle,
+.slide-canvas .section-layout p,
+.slide-canvas .content-card__body,
+.slide-canvas .comparison-layout__body,
+.slide-canvas .bullet-list,
+.slide-canvas .bullet-list li,
+.slide-canvas .callout > div,
+.slide-canvas .process-layout__step p,
+.slide-canvas .metric p,
+.slide-canvas .step-reveal__description,
+.slide-canvas .timeline li p,
+.slide-canvas .flow-diagram__node span,
+.slide-canvas .attachment-download__description {
+  text-wrap: pretty;
+}

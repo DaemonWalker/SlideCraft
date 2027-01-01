@@ -27,13 +27,14 @@ decks/my-course/
 ├─ assets/                          # 课件专属图片、SVG、附件（也可就近放 slides/<id>/ 下）
 └─ slides/
    ├─ cover/
-   │  ├─ Slide.vue                  # 页面组件
+   │  ├─ CoverSlide.vue             # 页面组件（首选 <PageName>Slide.vue 命名）
    │  └─ index.ts                   # defineSlide：id、component、content
    └─ order-api/
-      ├─ Slide.vue
+      ├─ OrderApiSlide.vue
       └─ index.ts
 ```
 
+- 新建页面文件首选 `slides/<id>/<PageName>Slide.vue`（与 `templates/slides/` 源文件名一致，复制后无需改名），避免与框架外壳组件 `Slide` 同名。若沿用旧式 `slides/<id>/Slide.vue`（`decks/demo`、`decks/blueprint` 现存页面即此命名），模板里写 `<Slide>` 必须显式 `import { Slide } from '@slidecraft/core'`，或推荐 `import { Slide as SlideLayout } from '@slidecraft/core'` 后写 `<SlideLayout>`；漏 import 会让 Vue 把 `<Slide>` 解析为当前文件自身而自递归栈溢出，`content` 检查会以 `slide-self-reference`（`bypassRules` 默认 `error`）直接拦截。
 - `slides` 数组顺序决定页序；增删或排序页面只改 `index.ts` 的 `slides` 数组和对应目录。
 - `slide.id` 与 `deck.id` 必须非空且不含 `.`；`slide.id` 在课件内唯一（建议与目录名一致）。
 - 不在 `slides` 注册表另存一份 `title/section/duration/notes`；这些元数据只存各语言 `content`。
@@ -55,13 +56,13 @@ decks/my-course/
 
 使用步骤：
 
-1. 复制 `templates/slides/<Name>Slide.vue` 到课件的 `slides/<my-page>/Slide.vue`。
-2. 参考同名 `.ts` 新建 `slides/<my-page>/index.ts`，改 `id` 与 `content`，保留 `title` 和 `section`。
+1. 复制 `templates/slides/<Name>Slide.vue` 到课件的 `slides/<my-page>/<Name>Slide.vue`（保持 `<PageName>Slide.vue` 命名，不再改名成 `Slide.vue`）。
+2. 参考同名 `.ts` 新建 `slides/<my-page>/index.ts`，`import PageComponent from './<Name>Slide.vue'`（或你选用的 `SlideComponent` 本地名），改 `id` 与 `content`，保留 `title` 和 `section`。
 3. 保持从 `@slidecraft/core` 导入 `defineSlide` 和组件，不要改成相对路径深引。
 4. 在课件 `index.ts` 的 `slides` 数组中按页序加入该页。
 5. 搭配蓝图时在 `defineDeck` 写 `theme: 'engineering-blueprint'`。完整组合示例见 `templates/slides/index.ts` 的 `templateExampleDeck`。
 
-## 3. 编写页面 `Slide.vue`
+## 3. 编写页面 `<PageName>Slide.vue`
 
 所有组件、类型和取词 API 从 `@slidecraft/core` 导入：
 
@@ -104,7 +105,7 @@ const bullets = computed(() => tm<string[]>('bullets'))
 
 ```ts
 import { defineSlide } from '@slidecraft/core'
-import SlideComponent from './Slide.vue'
+import SlideComponent from './OrderApiSlide.vue'
 
 export default defineSlide({
   id: 'order-api',
@@ -248,19 +249,25 @@ npm run check:offline                                           # build:offline 
 
 使用要点：
 
-- 无需预启 `npm run dev`；QA 自己管理临时 Vite server、端口和 Edge 生命周期（Node 要求 `>=22.18`，靠原生类型擦除直接跑 `@slidecraft/qa` 的 `.ts` 源码，需用 `file:` 符号链接安装）。`check:content` 用 Vite SSR 加载真实模块图，校验 ID、语言配置、基础语言必填字段、`MessageValue` 类型、组件有效性以及静态 `density`/`theme`；**不会**因缺少 `ja`/`en`、各语言键集合不同或固定英文文案报错。`check:content` 排查字段时看报告中的 `path`、`locale`、`slideId`/`pageId`、`file` 与 `suggestion`：
+- 无需预启 `npm run dev`；QA 自己管理临时 Vite server、端口和 Edge 生命周期（Node 要求 `>=22.18`；自 `0.2.0` 起 `@slidecraft/qa` 与 `@slidecraft/core` 分发预构建 `dist` ESM，`file:` 或 tarball 安装均可直接运行）。`check:content` 用 Vite SSR 加载真实模块图，校验 ID、语言配置、基础语言必填字段、`MessageValue` 类型、组件有效性以及静态 `density`/`theme`；**不会**因缺少 `ja`/`en`、各语言键集合不同或固定英文文案报错。`check:content` 排查字段时看报告中的 `path`、`locale`、`slideId`/`pageId`、`file` 与 `suggestion`：
   - **`path` 约定**：课件级字段错误为 `deck.id`/`deck.theme`/`deck.defaultLocale`/`deck.locales`（数组元素错误带下标如 `deck.locales[1]`）；`messages` 字段错误为 `messages.<lang>` 或 `messages.<lang>.<field>`（如 `messages.en.title`，`MessageValue` 嵌套值错误带嵌套路径如 `messages.zh-CN.tags[0]`），页面内容字段错误为 `content.<lang>` 或 `content.<lang>.<field>`（如 `content.en.title`）。**历史兼容保留的短路径**：基础语言必填 `title`/`section` 缺失仍是 `content.title`/`content.section`（规则 `content-base-field-missing`），基础语言 `messages.title` 缺失是 `messages.title`（规则 `deck-title-missing`），它们靠同一 issue 上的 `locale`（基础语言代码）和 `slideId`（页面类错误）定位具体语言与页面。入口导出缺失为 `path: 'default'`（`deck-export-missing`），`content` 对象本身非法为 `path: 'content'`。
   - **`invalid-density` 的 `file` 指向 `.vue` 页面文件**：`path` 固定为 `'density'`（可选值 `'auto' | 'low' | 'regular' | 'full'`），但 `issue.file` 是静态扫描出问题的那个 `.vue` 组件文件路径，而不是入口 `index.ts`。扫描器会屏蔽注释/`<script>`/`<style>`，正确识别引号内属性值含 `>` 的 `<Slide title="a > b" density="...">` 标签与 `:density="'full'"` 字符串字面量绑定（非字面量的动态 `:density` 表达式跳过）。
+  - **`invalid-tone` 与 `diagram-items-limit` 静态字面量校验**（均为普通规则，默认 `error`，可 `rules` 调整）：`invalid-tone` 检查 `<Card tone>`、`<Callout tone>` 静态属性或字符串字面量绑定、`:participants="[{ ... tone: '...' }]"` 与 `:edges="[{ ... tone: '...' }]"` 对象数组字面量里的 `tone` 字符串字面量（动态变量/函数表达式跳过）；错误消息列出该组件合法值并提示“蓝色用 `'accent'`，绿色用 `'success'`”。`diagram-items-limit` 检查 `<CycleDiagram :items="[...]">` 无 spread 的纯数组字面量长度 >5；动态 `:items="expr"` 交给浏览器运行时 DOM 标记检查。`CodeDiff` 的 `lines` 可直接传代码字符串（`''` 归一化为 `[]`）或结构化数组。
+  - **`slide-self-reference` 防自递归（默认 `error`，`bypassRules` 不可通过 `rules` 关闭）**：用 `@vue/compiler-sfc` 解析每个页面 SFC，当模板组件标签规范化后与文件 basename（去 `.vue`）相同、且不在 `<script setup>`/`<script>` 绑定中（排除 `<component :is>`）时报错，`path: 'component.selfReference'`，`message`/`suggestion` 指明自递归栈溢出原因与两种修复（`import { Slide }` 或 `import { Slide as SlideLayout }` + `<SlideLayout>`）。确为有意递归组件时可在模板写 `<!-- slidecraft-allow-self-reference -->` 豁免（`Slide.vue` 漏 `import { Slide }` 正是靠这条拦截）。因属 `bypassRules`，`rules: { 'slide-self-reference': 'off' }` 不会屏蔽它。
+  - **content SSR 渲染烟测（默认开启，`slide-render-failed` 默认 `error`）**：仅当入口模块加载成功且上述结构/静态校验 0 issue 时，对每一页、每个启用语言在 Vite SSR 中加载框架 `DeckSlide` provider（含 `registerDeckMessages` 与当前语言切换）用 `@vue/server-renderer` 的 `renderToString` 实际执行 `setup` 与模板渲染；单页单语言独立 `try/catch`（带 10s 超时与 HTML 长度上限保护），异常报 `slide-render-failed`（`path: 'component.render'`，带 `slideId`、`locale`、`file` 与原始报错原因及 `details.stack`），不阻断其它页继续检查。可在 `slidecraft.qa.config.ts` 设 `ssrSmoke: false` 显式关闭烟测，或用 `rules['slide-render-failed']` 调整/关闭该规则。**边界**：SSR 烟测不执行 `onMounted`/`onUnmounted`、`ResizeObserver`、真实 DOM 尺寸测量与浏览器事件，也不对渲染结果 HTML 做字面 key 猜测；通过不代表浏览器视觉无问题，仍须跑 `visual` + `sheets` 实看截图（含 `TabPanel`/`StepReveal`/图片预览非初始态）。
+  - **i18n/key 与 `requireNotes` 静态门禁**：模板里由 `useSlideI18n()` 提供的 `t`/`tm` 以字符串字面量首参调用时（含插值、`:prop` 绑定、`v-if`、事件和三元/逻辑表达式内部的嵌套调用），对照本页 `content[defaultLocale]` 检查：默认语言缺路径（`undefined`/`null`）报 `i18n-key-missing`（默认 `error`）；`t(...)` 路径存在但默认语言值非字符串报 `i18n-value-type-mismatch`（默认 `error`）；`tm` 接受任意非 nullish 值；非基础语言缺键回退 `defaultLocale` 不报错。非字面量首参跳过，脚本引用 `useSlideI18n` 且跳过 `app.*` 全局 UI 前缀以避免误伤 `useI18n().t('app.*')`。静态 i18n error 会让本次跳过 SSR 烟测，优先暴露真实缺键原因。`content` 中任何含 `.` 的自定义业务 key 报 `message-key-invalid`（默认 `warning`，`preset: 'strict'` 升 `error`）——自定义 key 只用字母数字、`-`、`_`，点号只作层级分隔。`requireNotes: true` 额外要求 `defaultLocale` 与 `deck.locales` 每个语言的 `notes` 都是 trim 后非空字符串，缺失报 `content-notes-missing`（默认 `error`、可 `rules` 调）。循环引用或共享子对象也不会让 `MessageValue` 检查栈溢出：祖先链重复才判循环，共享非循环对象放行。
+  - **外部真值与 `strict` 预设**：在 `slidecraft.qa.config.ts` 配置 `expectedSlides`（正整数）与 `expectedDeckId`（trim 非空字符串），可防“课件被裁成 1 页仍自证自洽 PASS”或 `?deck=` 指错课件：`content` 比对加载后的 `deck.slides.length`/`deck.id`，`visual`（含 `--probes`）/`smoke`/`offline`/`probes` 在拿到运行时外壳后立即比对 `data-slide-count`/`data-deck-id`；不等发不可被 `rules` 屏蔽的 `slide-count-mismatch`/`deck-id-mismatch`（`bypassRules` `error`），写 `ok: false` 报告退出 `1` 并清理资源。`preset: 'strict'` 把 `console-error`、`dom-overflow`、`settle-timeout`、`slidecraft-warning`、`message-key-invalid`、`text-clipped`、`svg-text-overlap` 共 7 项默认升为 `error`（优先级：`rules` 显式单项 > `strict` > `domOverflow.severity` 等子配置 > 默认），不自动开启 `typography.enabled`，不写 `preset` 行为完全不变。
   - **附件超限与缺 peer 的区分**：附件超限报 `attachment-limit-exceeded`（可调 `rules`，见上文附件节）；`content` 运行所需的 optional peer（`vite`、`@vitejs/plugin-vue`、`@slidecraft/core`、`vue`）缺失时报 `qa-peer-missing`（默认 `error` 且 `bypassRules`，**不可**被 `rules` 设为 `'off'`/`'warning'` 屏蔽，`path: 'peerDependencies'`，按 `suggestion` 提示执行 `npm install -D <包名>` 安装即可，不要当成业务 import 路径错误去改源码）。其余常规 `content` 结构规则默认 `error`，均可用 `rules` 调整严重度或关闭。
 - **默认硬失败与 `console-error` 默认放宽**（报告和截图默认在 `.slidecraft-qa/`）：
-  - `visual` 默认硬失败（`error`）包括 `slide-overflow`（`data-overflow` 容器越界，每页最多一条，`details` 带 `{ count, items }` 越界宿主与最多 10 个主要越界子元素 selector/文本/四向溢出像素明细）、`page-error`（`pageerror`）、`slidecraft-overflow-warning` 和图片加载失败（`image-load-failed`）。默认 `warning` 的有 `dom-overflow`、`slidecraft-warning` 和 `settle-timeout`。
-  - **`console-error` 默认改为 `warning`（visual 与 offline 一致）**：这是默认严格度放宽——`offline` 的 `console-error` 原先默认 `error`，现与 `visual` 对齐为 `warning`，计入 `warningCount`/`summary.warnings` 而不再默认翻转 `report.ok`（`page-error` 保持默认 `error`；offline 的 `issueCount` 只数 `error`）。`offline` 默认 `error` 硬失败为 `slide-overflow`、`page-error`、`image-load-failed`、`offline-external-request`、`offline-hash-deeplink`、`attachment-download-failed` 等。若 CI 要求离线控制台报错也硬失败，在 `slidecraft.qa.config.ts` 设 `rules: { 'console-error': 'error' }`。
-  - `reduced-motion` pass 默认随 `visual` 运行（`--no-reduced-motion` 可跳过）。视觉检查必须实际打开失败页和代表页 PNG 查看（`console-error`/`settle-timeout` 这类 warning 即使退出码 0 也值得看报告 `summary.warnings` 排查），必要时显式运行 `npx slidecraft-qa sheets` 生成六宫格。
+  - `visual` 默认硬失败（`error`）包括 `slide-overflow`（`data-overflow` 容器越界，每页最多一条，`details` 带 `{ count, items }` 越界宿主与最多 10 个主要越界子元素 selector/文本/四向溢出像素明细）、`page-error`（`pageerror`）、`slidecraft-overflow-warning`、图片加载失败（`image-load-failed`）、`diagram-items-truncated`（`CycleDiagram` 超 5 步截断 DOM 标记）和 `diagram-invalid-reference`（`SequenceDiagram` 因非法 `from`/`to` 丢弃消息 DOM 标记）。默认 `warning` 的有 `dom-overflow`、`slidecraft-warning` 和 `settle-timeout`。
+  - **`console-error` 默认改为 `warning`（visual 与 offline 一致）**：这是默认严格度放宽——`offline` 的 `console-error` 原先默认 `error`，现与 `visual` 对齐为 `warning`，计入 `warningCount`/`summary.warnings` 而不再默认翻转 `report.ok`（`page-error` 保持默认 `error`；offline 的 `issueCount` 只数 `error`）。`offline` 默认 `error` 硬失败为 `slide-overflow`、`page-error`、`image-load-failed`、`diagram-items-truncated`、`diagram-invalid-reference`（同样基于生产 DOM 标记，不依赖 console）、`offline-external-request`、`offline-hash-deeplink`、`attachment-download-failed` 等。若 CI 要求离线控制台报错也硬失败，在 `slidecraft.qa.config.ts` 设 `rules: { 'console-error': 'error' }`。
+  - `text-clipped` 与 `svg-text-overlap`（默认均为 `warning` 的普通规则，`preset: 'strict'` 升 `error`）：前者检查 `overflow: hidden`/`line-clamp` 容器内可见文本是否被裁掉（纯装饰图片/SVG 圆角裁剪容器、sr-only、`data-qa-allow-overflow`/`data-qa-ignore` 等豁免沿用现有约定），后者检查画布内可见 SVG `<text>` 两两包围盒重叠是否超过较小文本面积的 15%。若页面设计确需裁切或重叠，优先实看报告截图确认；确认是有意设计后可用 `data-qa-allow-overflow`、`domOverflow.excludeSelectors`/`excludeSlides` 或 `rules` 精确豁免/降级。
+  - `reduced-motion` pass 默认随 `visual` 运行（`--no-reduced-motion` 可跳过）。视觉检查必须实际打开失败页和代表页 PNG 查看（`console-error`/`settle-timeout`/`text-clipped`/`svg-text-overlap` 这类 warning 即使退出码 0 也值得看报告 `summary.warnings` 排查），必要时显式运行 `npx slidecraft-qa sheets` 生成六宫格。**交互组件非初始态验证**：六宫格与默认 `visual` 只看初始状态，`TabPanel` 多页签与 `StepReveal` 页面建议加跑 `npx slidecraft-qa visual --interaction-states`（或配置 `interactionStates: true`，仅 `visual` 有效）自动巡检各 tablist 非默认 tab 和 StepReveal 完成态，查看 `screenshots/interaction/` 下截图；`ImageFigure` 图片预览打开态未被该自动巡检点击覆盖，仍需人工抽查预览开关与焦点归还。
 - **退出码、`--slides`/`--locales` 语法与旧报告残留**：
   - 退出码 `0` 通过、`2` 为 CLI 参数语法/数值域/跨命令白名单/`--slides` 格式预检失败、`1` 为检查失败或运行时目标页/locales 校验失败（`target-slides-invalid`/`target-locales-invalid`）或 QA 配置文件加载与 schema 失败；信号中断为 `130`/`143` 且报告 `ok: false`。
   - 每个命令只收自己的 flag 白名单（如 `smoke` 不支持 `--slides`、`offline` 不支持 `--base-url`、`content` 不支持 `--locales`、`sheets` 不支持 `--update-baseline`），传了不支持或未知的参数一律退出码 `2` 而不是忽略。`content` 的 `--entry` 可重复，`snapshot`/`verify-snapshot` 只能传一个。
-  - `--slides` 只接受正整数与 `A-B`（`A<=B`）闭区间的逗号组合（如 `'1'`、`'1-2'`、`'2,3'`），`'abc'`/`'3-1'`/`'0'`/`'1,,2'` 在 CLI 预检退出 `2` 且**不写新 `report.json`**；语法合法但越界（如总页数不足时传 `--slides 99`）在运行时读取总页数后报 `target-slides-invalid` 退出 `1` 写报告。CLI `--locales` 是逗号分隔字符串（如 `zh-CN,en`），配置 `locales` 则**必须是非空、不重复的语言数组**（`['zh-CN']`，限 `zh-CN`/`ja`/`en`，不能写字符串 `'zh-CN'`）；运行时校验失败报 `target-locales-invalid` 退出 `1`（不要求必须是 `deck.locales` 子集）。
-  - 退出码 `2` 与配置文件加载/schema 失败（退出码 `1`）都不启动 session、不写新报告；若 `--out-dir` 里还有上次的 `report.json`，它仍是旧内容。脚本或 CI 读取报告时务必使用每次干净的独立 `--out-dir`（或先删旧报告）。CLI 数值域预检（如 `--settle-timeout 0`、非正整数 `--columns`）同样在 CLI 层直接退出 `2`（`--settle-timeout` 必须 `> 0`）。
+  - `--slides` 只接受正整数与 `A-B`（`A<=B`）闭区间的逗号组合（如 `'1'`、`'1-2'`、`'2,3'`），`'abc'`/`'3-1'`/`'0'`/`'1,,2'` 在 CLI 预检退出 `2`（并写本轮 `ok: false` 报告覆盖同名 `report.json`，rule 为 `cli-args-invalid`）；语法合法但越界（如总页数不足时传 `--slides 99`）在运行时读取总页数后报 `target-slides-invalid` 退出 `1` 写报告。CLI `--locales` 是逗号分隔字符串（如 `zh-CN,en`），配置 `locales` 则**必须是非空、不重复的语言数组**（`['zh-CN']`，限 `zh-CN`/`ja`/`en`，不能写字符串 `'zh-CN'`）；运行时校验失败报 `target-locales-invalid` 退出 `1`（不要求必须是 `deck.locales` 子集）。
+  - 退出码 `2` 与配置文件加载/schema 失败（退出码 `1`）都不启动 session，但**都会写出本轮 `ok: false` 的失败报告覆盖同名 `report.json`**（command 合法时同时覆盖 `<command>-report.json`，分别为 `bypassRules` `error` 的 `cli-args-invalid` 与 `qa-config-invalid`），不会残留上一次的 PASS 报告。脚本或 CI 仍建议每次使用独立 `--out-dir` 并先看退出码、再核对本轮 `runId` 的报告。程序化 `run*Command({ config })` 的 schema 失败统一在 `runSession` 开头报 `qa-config-invalid` 退出 `1` 并写报告。CLI 数值域预检（如 `--settle-timeout 0`、`--columns`/`--rows` 越出 `1..8` 或 `--per-sheet` 越出 `1..columns×rows`）同样在 CLI 层直接退出 `2`（`--settle-timeout` 必须 `> 0`）。
 - **配置 `rules` 的可调边界（重要）**：`slidecraft.qa.config.ts` 只由 QA CLI 在 Node 侧加载，绝不要在页面或课件入口中 import。`rules` 的值只能是 `'error' | 'warning' | 'info' | 'off'`，可对**普通检查规则**（如 `slide-overflow`、`dom-overflow`、`console-error`、`page-error`、`probe-baseline-mismatch`、`probe-selector-changed`、`snapshot-content-changed` 等）覆盖严重度或关闭；但**配置、前置条件、门禁、导航/切语言与资源清理类硬失败**（带 `bypassRules`）不受 `rules` 影响，设 `'off'` 或 `'warning'` 也压不住且保证 `report.ok === false`——典型如 `qa-config-invalid`、`probes-config-invalid`、`target-slides-invalid`、`target-locales-invalid`、`probes` 前置失败、`navigation-failed`、`locale-switch-failed`、`cleanup-failed`、`snapshot-file-missing`、`qa-peer-missing` 等（完整精确清单见 [`packages/qa/README.md`](../packages/qa/README.md) 的“规则严重度、`rules` 覆盖与 `bypassRules` 边界”一节，不在此重复维护整张表）。程序化 `runVisualCommand` 等传入非法 `config` 对象会发 `qa-config-invalid` 在起 server/browser 前失败退出 `1`。
 - **页面导航 / 语言切换失败不再首错即停，但不伪造覆盖数**：`visual` 主 pass、`offline` 主循环与独立 `probes` 遇到某页跳页失败（`navigation-failed`）或切语言失败（`locale-switch-failed`）时，会发不可屏蔽的 `error`（带 `pageIndex` 和 `locale`，不带伪造 `pageId`，有 best-effort 截图则附 `screenshot`），**失败页不写进 `pages` 数组**（所以 `summary.pagesChecked` 是实际检查成功的诚实页数，可能小于目标页数），随后整页 reload 回第 1 页恢复（offline 不注入 capture CSS）继续后续页；同一 locale 连续失败 3 次（正常页清零）或恢复 reload 失败则跳到下一 locale，信号中断立即退出。测量不完整时 visual/probes 会跳过基线比较与写入（`details.probes.skipped: true`、`skippedReason: 'incomplete-measurement'`，并发 info `probe-evaluation-skipped`），剩余页和 RM pass 仍继续。
 - 可选的高级能力——字阶校验（含蓝图 profile）、`probes` 测量基线、`snapshot`/`verify-snapshot` 内容保真和 `sheets` 缩略拼图——按需查阅 [`packages/qa/docs/advanced-checks.md`](../packages/qa/docs/advanced-checks.md) 与可运行示例 [`examples/external-blueprint/`](../examples/external-blueprint/)。蓝图字阶 profile 只有显式设置 `typography.preset: 'engineering-blueprint'` 才启用。

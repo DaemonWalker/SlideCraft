@@ -57,28 +57,65 @@ export async function captureNavigationFailureScreenshot(
 export function reportNavigationFailure(args: {
   reporter: QaReporter
   rule: 'navigation-failed' | 'locale-switch-failed'
-  phase: 'visual' | 'offline' | 'probes'
+  phase: string
   pageIndex: number
+  pageId?: string
   locale: string
   error: unknown
   screenshot?: string
+  pageErrors?: string[]
+  pageErrorStacks?: string[]
 }): void {
   const reason = args.error instanceof Error ? args.error.message : String(args.error)
   const label = args.rule === 'locale-switch-failed' ? '语言切换失败' : '页面导航失败'
+  const pageErrors = args.pageErrors ?? []
+  const stacks = args.pageErrorStacks ?? []
+  const hasPageErrors = pageErrors.length > 0
   args.reporter.addIssue({
     severity: 'error',
     rule: args.rule,
     phase: args.phase,
-    message: `${label}：目标页码 pageIndex=${args.pageIndex}，locale=${args.locale}，原始错误：${reason}`,
+    message: `${label}：目标页码 pageIndex=${args.pageIndex}，locale=${args.locale}，原始错误：${reason}${hasPageErrors ? `；同时捕获 ${pageErrors.length} 条页面运行时异常（详见 page-error 与 details.pageErrors）` : ''}`,
     pageIndex: args.pageIndex,
+    ...(args.pageId !== undefined ? { pageId: args.pageId } : {}),
     locale: args.locale,
     screenshot: args.screenshot,
+    suggestion: args.rule === 'navigation-failed' || hasPageErrors
+      ? '优先排查页面运行时异常/组件递归，而非路由配置。'
+      : undefined,
     details: {
       expectedPageIndex: args.pageIndex,
+      pageIndex: args.pageIndex,
+      ...(args.pageId !== undefined ? { pageId: args.pageId } : {}),
       locale: args.locale,
       originalError: reason,
+      pageErrors,
+      ...(stacks.length ? { pageErrorStacks: stacks } : {}),
     },
   }, { bypassRules: true })
+
+  const seen = new Set<string>()
+  pageErrors.forEach((msg, index) => {
+    if (seen.has(msg)) return
+    seen.add(msg)
+    const stack = stacks[index]
+    args.reporter.addIssue({
+      severity: 'error',
+      rule: 'page-error',
+      phase: args.phase,
+      message: `页面未捕获异常：${msg}`,
+      pageIndex: args.pageIndex,
+      ...(args.pageId !== undefined ? { pageId: args.pageId } : {}),
+      locale: args.locale,
+      screenshot: args.screenshot,
+      details: {
+        pageIndex: args.pageIndex,
+        ...(args.pageId !== undefined ? { pageId: args.pageId } : {}),
+        fromNavigationFailure: true,
+        ...(stack ? { stack } : {}),
+      },
+    })
+  })
 }
 
 export async function recoverTargetPage(

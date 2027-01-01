@@ -34,28 +34,49 @@ async function runGuardedCli(name, args) {
   return { code, outDir, logs, errors }
 }
 
-function assertNoReport(dir) {
-  assert.equal(fs.existsSync(path.join(dir, 'report.json')), false, `${dir} 不应生成 report.json`)
-  assert.deepEqual(fs.readdirSync(dir), [], '早退分支不应写出任何报告文件')
+function assertCliFailureReport(dir, expectedCommand) {
+  const report = JSON.parse(fs.readFileSync(path.join(dir, 'report.json'), 'utf8'))
+  assert.equal(report.ok, false, `${dir} 必须写入 ok:false 的 report.json`)
+  assert.equal(report.command, expectedCommand)
+  assert.equal(typeof report.runId, 'string')
+  assert.ok(Array.isArray(report.issues) && report.issues.some((i) => i.rule === 'cli-args-invalid' && i.severity === 'error'))
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['report.json', `${expectedCommand}-report.json`].sort())
+  return report
 }
 
 const guardCases = [
-  ['verify-snapshot-update', ['verify-snapshot', '--update']],
-  ['verify-snapshot-update-baseline', ['verify-snapshot', '--update-baseline']],
-  ['probes-slides-missing-value', ['probes', '--slides']],
-  ['sheets-update-baseline', ['sheets', '--update-baseline']],
-  ['content-unsupported-slides', ['content', '--slides', '1']],
+  ['verify-snapshot-update', ['verify-snapshot', '--update'], 'verify-snapshot'],
+  ['verify-snapshot-update-baseline', ['verify-snapshot', '--update-baseline'], 'verify-snapshot'],
+  ['probes-slides-missing-value', ['probes', '--slides'], 'probes'],
+  ['sheets-update-baseline', ['sheets', '--update-baseline'], 'sheets'],
+  ['content-unsupported-slides', ['content', '--slides', '1'], 'content'],
 ]
 
-for (const [name, args] of guardCases) {
-  test(`CLI 参数守卫早退返回 2 且不写报告：${args.join(' ')}`, async () => {
-    const { code, outDir, errors } = await runGuardedCli(name, args)
+for (const [name, args, expectedCommand] of guardCases) {
+  test(`CLI 参数守卫早退返回 2 并写本轮失败报告：${args.join(' ')}`, async () => {
+    const outDir = path.join(tmpRoot, name)
+    fs.mkdirSync(outDir, { recursive: true })
+    fs.writeFileSync(path.join(outDir, 'report.json'), JSON.stringify({ ok: true, command: expectedCommand, runId: 'old-pass' }), 'utf8')
+    const { code, outDir: usedOutDir, errors } = await runGuardedCli(name, args)
     assert.equal(code, 2)
     assert.ok(errors.some((line) => line.includes('参数错误')), 'stderr 应输出参数错误说明')
-    assertNoReport(outDir)
+    const report = assertCliFailureReport(usedOutDir, expectedCommand)
+    assert.notEqual(report.runId, 'old-pass')
     assert.equal(fs.existsSync(path.join(tmpRoot, 'report.json')), false)
   })
 }
+
+test('CLI 未知位置参数（无法识别子命令）exit 2 写 command:"cli" 报告且不写命令专属报告', async () => {
+  const { code, outDir } = await runGuardedCli('unknown-positional', ['not-a-command'])
+  assert.equal(code, 2)
+  const report = JSON.parse(fs.readFileSync(path.join(outDir, 'report.json'), 'utf8'))
+  assert.equal(report.ok, false)
+  assert.equal(report.command, 'cli')
+  assert.equal(report.details.unrecognizedCommand, 'not-a-command')
+  assert.equal(report.issues[0].rule, 'cli-args-invalid')
+  assert.equal(fs.existsSync(path.join(outDir, 'not-a-command-report.json')), false)
+  assert.equal(fs.existsSync(path.join(outDir, 'cli-report.json')), false)
+})
 
 test('core 与 qa 包的 package.json 均配置了 scripts.test，根 test 纳入 core', () => {
   const qaPkg = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8'))

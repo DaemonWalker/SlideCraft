@@ -9,10 +9,13 @@ const props = defineProps<{
   slide: SlideDefinition
 }>()
 
+let tabGroupSeq = 0
+
 provide(slideContextKey, {
   get deckId() { return props.deck.id },
   get slideId() { return props.slide.id },
   get defaultLocale() { return getDeckDefaultLocale(props.deck) },
+  allocateTabGroupKey: () => String(tabGroupSeq++),
 })
 </script>
 

@@ -145,8 +145,9 @@ export async function handleSlideNavigationFailure(args: {
   page: Page
   prep: Extract<PagePreparationResult, { ok: false }>
   reporter: QaReporter
-  phase: 'visual' | 'offline' | 'probes'
+  phase: 'visual' | 'offline' | 'probes' | 'reduced-motion'
   pageIndex: number
+  pageId?: string
   locale: string
   consecutiveFailures: number
   hasNextPage: boolean
@@ -166,16 +167,19 @@ export async function handleSlideNavigationFailure(args: {
     `nav-failed-${String(args.pageIndex).padStart(2, '0')}-${safeFilePart(locale)}.png`,
   )
   const failShot = await captureNavigationFailureScreenshot(page, args.outDir, failShotRel)
+  const drained = args.signals?.drain()
   reportNavigationFailure({
     reporter: args.reporter,
     rule: prep.rule,
     phase: args.phase,
     pageIndex: args.pageIndex,
+    pageId: args.pageId,
     locale,
     error: prep.error,
     screenshot: failShot,
+    pageErrors: drained?.pageErrors ?? [],
+    pageErrorStacks: drained?.pageErrorStacks ?? [],
   })
-  args.signals?.drain()
   const action = nextNavFailureAction({
     consecutiveFailures: args.consecutiveFailures,
     hasNextPage: args.hasNextPage,

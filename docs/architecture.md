@@ -2,7 +2,7 @@
 
 ## 总体结构
 
-SlideCraft 是无后端的前端单页应用，仓库通过根 `package.json` 的 npm workspaces（`app`、`packages/*`、`decks/*`）统一管理依赖与 `package-lock.json`。运行时、组件、主题和 i18n 引擎属于 `@slidecraft/core`（`packages/core`，源码导出 `.ts` 与 `.vue`）；Node 侧官方 QA CLI 属于独立的 `@slidecraft/qa`（`packages/qa`）；具体课件位于 `decks/*` 或独立外部目录；`app/` 只保留开发组装入口和组件展示站。
+SlideCraft 是无后端的前端单页应用，仓库通过根 `package.json` 的 npm workspaces（`app`、`packages/*`、`decks/*`）统一管理依赖与 `package-lock.json`。运行时、组件、主题和 i18n 引擎属于 `@slidecraft/core`（`packages/core`，源码在 `src/`，自 `0.2.0` 起预构建为 ESM `dist/index.js` + `dist/style.css` + 分层 `.d.ts`，Node 构建辅助单独编译到 `dist/vite.js`）；Node 侧官方 QA CLI 属于独立的 `@slidecraft/qa`（`packages/qa`，`tsc` 预编译到 `dist/**/*.js` + `.d.ts`）；具体课件位于 `decks/*` 或独立外部目录；`app/` 只保留开发组装入口和组件展示站。根 `scripts/build-packages.mjs` 按输入内容 hash 增量确保两包 `dist` 新鲜，根命令与包测试的 `pre*` 钩子及 CI 均使用它。
 
 依赖方向严格单向：
 
@@ -49,8 +49,8 @@ createSlideCraftApp({ deck })
 | 路径／模块组 | 职责 |
 | --- | --- |
 | 根 `package.json` / `package-lock.json` | private npm workspaces 根与统一依赖锁定 |
-| `packages/core/package.json` / `src/index.ts` / `src/vite.ts` | `@slidecraft/core` 清单、公共 API 唯一汇总出口、`attachmentLimits` 构建辅助导出 |
-| `packages/core/src/createSlideCraftApp.ts` / `App.vue` | 加载全局与蓝图样式、注册课件字典并挂载外壳；`rootComponent` 可覆盖根组件供展示站使用。`App.vue` 只接收 `deck` prop，脚本仅做组装与模板绑定，逻辑拆到 `src/core/` 的内部 composables（未从 `src/index.ts` 导出）：`useToast.ts`、`useOverlayDialog.ts`、`useFullscreen.ts`（`setAudienceExitHandler` 钩子解耦全屏退出与观众会话）、`useDeckShortcuts.ts`（纯映射 `deckShortcuts.ts`）、`useSwipeNavigation.ts`（纯判定 `swipe.ts`）、`usePresenterSession.ts`（会话状态机，纯存活/重连判定在 `presenterSessionMachine.ts`） |
+| `packages/core/package.json` / `scripts/build.mjs` / `dist/` | `@slidecraft/core` 清单（`exports` 指向 `dist` 的 `types`+`default`、公开样式子路径、`./package.json`，`files` 仅 `dist` 与文档/CHANGELOG）、预构建脚本（Vite lib + plugin-vue 打 ESM 与 `style.css`，`dist/index.js` 带浏览器守卫动态副作用 `import('./style.css')`（Node SSR 不执行、消费方 Vite 构建内联/预加载）；`vue-tsc` 产声明并改写后缀；`tsc` 单独产 `dist/vite.js`）。`src/index.ts` 为源码汇总出口，`src/vite.ts` 为构建辅助源码出口 |
+| `packages/core/src/createSlideCraftApp.ts` / `App.vue` | 加载全局与蓝图样式、注册课件字典并挂载外壳；`rootComponent` 可覆盖根组件供展示站使用。`App.vue` 只接收 `deck` prop，脚本仅做组装与模板绑定，逻辑拆到 `src/core/` 的内部 composables（未从 `src/index.ts` 导出）：`useToast.ts`、`useOverlayDialog.ts`、`useFullscreen.ts`（`setAudienceExitHandler` 钩子解耦全屏退出与观众会话）、`useDeckShortcuts.ts`（纯映射 `deckShortcuts.ts`）、`useSwipeNavigation.ts`（纯判定 `swipe.ts`）、`usePresenterSession.ts`（会话状态机，纯存活/重连判定在 `presenterSessionMachine.ts`）、`src/runtime/slideInteraction.ts`（按 `slideId` 键控的响应式交互 store、context key 与观众端纯 reducer，由 `App.vue` 创建并 `provide`） |
 | `packages/core/src/core/types.ts` / `define.ts` | 课件、页面、语言与 `theme`/`density` 类型，及 `defineSlide` / `defineDeck` 辅助函数 |
 | `packages/core/src/core/useDeck.ts` / `deckNavigation.ts` / `SlideViewport.vue` / `Slide.vue` | 页码与 Hash 状态（`deckNavigation.ts` 纯函数负责 clamp/hash/进度）、1920×1080 缩放居中；`Slide.vue` 是视觉排版容器（`data-density`/溢出检测，测量纯逻辑在 `slideMeasurement.ts`），不渲染 `deck.slides[i]` 也不提供页面 i18n 上下文 |
 | `packages/core/src/runtime/` | `DeckSlide.vue` 渲染 `deck.slides[i]`（`<component :is="slide.component">`）并提供当前页上下文，配合 `useSlideI18n.ts` 页面内取词；自定义 `rootComponent` 外壳渲染课件页必须用 `DeckSlide`，不能拿 `Slide` 或裸 `<component>` 替代后直接调 `useSlideI18n` |
@@ -62,9 +62,9 @@ createSlideCraftApp({ deck })
 | `templates/slides/` | 7 个可复制页面模板与同名内容示例，纳入 `app` 类型检查与编译渲染测试 |
 | `examples/external-minimal/` / `examples/external-blueprint/` | 独立于根 workspaces 的外部课件；前者验证最小消费，后者验证蓝图 QA 基线/快照与 `file:` 升级 |
 | `app/src/main.ts` / `app/src/showcase/` | 开发组装层选择课件或动态挂载展示站。展示站全部模块在 `src/showcase/` 内：`ShowcaseApp.vue`（组装外壳+模板）、`ComponentExample.vue`（唯一外层 `<Slide>` + 30 个内联 `v-else-if` 分支，`componentId: CatalogId`）、`catalog.ts`（`CatalogId` 30 字面量联合、`componentCatalog`）、`exampleFixtures.ts`（`supportedComponentIds` 的 `satisfies Record<CatalogId, true>` 与 fixture/代码样例）、`messages.ts`（三语展示站字典）、`composables/`（`useShowcaseRoute`、`useCopyFeedback`、`useExampleFlowPreview`）与 `assets/` |
-| `packages/qa/src/` | Node-only QA 源码（全部相对 import 带 `.ts` 后缀）：`commands/`（7 个子命令 `content`/`offline`/`probes`/`sheets`/`smoke`/`snapshot`/`visual`）、`content-check/`（`constants.ts`/`types.ts`/`static.ts`/`rules.ts`/`server.ts`/`format.ts`/`check.ts`）与 `probes/`（`config.ts`/`measure.ts`/`baseline.ts`/`baseline-io.ts`/`evaluate.ts`）。顶层 `content-check.ts` 与 `probes.ts` 是保持原公共导出集合不变的薄 facade；`page-visitor.ts`（页面遍历 context 会话骨架、导航失败恢复协调、离线 route guard、懒截图缓存，不 import `commands/*`、不碰 server/TCP）、`page-signals.ts`（页面异常/console/溢出警告收集与原子游标 `drain`）、`navigation-recovery.ts`、`content-cli.ts`（deprecated `runContentCli`）、`errors.ts`（`QaPeerMissingError`）与 `lifecycle.ts`/`server.ts`/`browser.ts`/`module-graph.ts` 等基础设施协作 |
+| `packages/qa/src/` → `dist/`（`tsconfig.build.json` + `scripts/postbuild.mjs`） | Node-only QA 预编译产物由包 `exports`（`./dist/index.js`、`./dist/content-entry.js`、`./dist/module-graph.js`）与薄 `bin/slidecraft-qa.mjs`（`../dist/cli.js`）暴露，`files` 分发 `dist`/`bin`/`templates`/`docs`/README/CHANGELOG。源码（全部相对 import 带 `.ts` 后缀，`tsc` 改写为 `.js`，postbuild 同步改写 `.d.ts`）：`commands/`（7 个子命令 `content`/`offline`/`probes`/`sheets`/`smoke`/`snapshot`/`visual`）、`content-check/`（`constants.ts`/`types.ts`/`static.ts`/`rules.ts`/`server.ts`/`format.ts`/`check.ts`）与 `probes/`（`config.ts`/`measure.ts`/`baseline.ts`/`baseline-io.ts`/`evaluate.ts`）。顶层 `content-check.ts` 与 `probes.ts` 是保持原公共导出集合不变的薄 facade；`page-visitor.ts`（页面遍历 context 会话骨架、导航失败恢复协调、离线 route guard、懒截图缓存，不 import `commands/*`、不碰 server/TCP）、`page-signals.ts`（页面异常/console/溢出警告收集与原子游标 `drain`）、`navigation-recovery.ts`、`content-cli.ts`（deprecated `runContentCli`）、`errors.ts`（`QaPeerMissingError`）与 `lifecycle.ts`/`server.ts`/`browser.ts`/`module-graph.ts` 等基础设施协作 |
 | `packages/qa/fixtures/` / `templates/AGENTS.md` | `zh-only` 与 `partial-en` 测试夹具；11 条独立课件 AI 协作规则模板 |
-| `packages/qa/src/module-graph.ts` / `content-entry.ts` | `moduleGraphGuard` / `findForbiddenModules`（公开子路径 `@slidecraft/qa/module-graph`）与 content 检查公开导出（`@slidecraft/qa/content`，含 `checkDeckContent` 与 `@deprecated` 的 `runContentCli`）；`app/scripts/` 已整体删除，无兼容包装 |
+| `packages/qa/src/module-graph.ts` / `content-entry.ts` / `resolve-peer.ts` | `moduleGraphGuard` / `findForbiddenModules`（公开子路径 `@slidecraft/qa/module-graph` → `dist/module-graph.js`）与 content 检查公开导出（`@slidecraft/qa/content` → `dist/content-entry.js`，含 `checkDeckContent` 与 `@deprecated` 的 `runContentCli`）；`resolve-peer.ts` 集中承担消费方优先的 ESM peer 解析（唯一 `createRequire` 使用点）；`app/scripts/` 已整体删除，无兼容包装 |
 | `app/vite.config.ts` | `base: './'`、`dedupe: ['vue', '@lucide/vue']`、单文件内嵌插件链与直接从 `@slidecraft/qa/module-graph` 导入的 `moduleGraphGuard()` |
 | `app/tests/` / `packages/qa/tests/` | 内容/AST 包边界/真实模块图/模板测试；QA `*-unit.test.mjs` 纯单测（进 `test:unit`）与其余浏览器、串行进程生命周期、联网干净安装测试 |
 
@@ -150,19 +150,25 @@ scale = Math.max(0.01, Math.min(
 1. 请求多屏窗口管理权限，选择当前屏幕作为演讲者屏幕、另一块屏幕作为观众屏幕。
 2. 生成新 `sessionId`，观众主窗口切到 `role = 'audience'` 并建立 `slidecraft-presenter:<sessionId>` channel，通过 `requestFullscreen({ screen })` 在观众屏幕全屏。
 3. 利用同一次用户激活，在原演讲者屏幕打开弹窗。URL 由 `buildPresenterUrl` 从当前 `location.href` 构造：保留 `deck` 等查询参数，写入 `presenter=1&session=<id>`，并带初始页 `#/n` Hash。
-4. 弹窗加载时 `usePresenterSession` 从 URL 解析出 `sessionId`，初始角色即为 `presenter`；`onMounted` 建立同一 channel，主动发送 `presenter-ready` 与当前 `state`，观众收到后回发 `state` 与 `audience-ready`，完成握手。之后只把演讲者 `state` 中的页码与语言同步到观众窗口（`state` 与语言 watch 驱动，观众不回写页码给演讲者）。
+4. 弹窗加载时 `usePresenterSession` 从 URL 解析出 `sessionId`，初始角色即为 `presenter`；`onMounted` 建立同一 channel，主动发送 `presenter-ready` 与当前 `state`，观众收到后回发 `audience-ready` 与 `state`，完成握手。之后把演讲者 `state` 同步到观众窗口（`state` 由页码、语言、交互 store 深 watch 或会话交互变化驱动；观众不回写页码或交互状态给演讲者）。
 
 **自动路径不要调换第 2、3 步。**Window Management 规范允许“指定屏幕全屏后紧接着打开另一屏弹窗”共享一次用户激活；提前调用 `window.open()` 可能消耗激活，导致后续全屏请求失败。授权成功后直接继续自动布局，不根据点击前缓存的 Permissions API 状态强制二次点击。
 
-演讲者视图提供当前页、下一页、讲师备注、本地当前时间、总用时和按页累计讲述时间。计时纯函数在 `core/presenterTimer.ts`：`advanceSlideTimer` / `currentSlideElapsed` 按幻灯片 `id` 累计毫秒数（`Math.max(0, now - startedAt)` 钳制时钟回拨），`formatDuration` 对非有限值按 0 处理，小时数大于 0 输出 `HH:MM:SS`，否则 `MM:SS`。当前只同步页码与语言，不同步页面组件内部的逐步显现、图片预览等局部状态。
+演讲者视图提供当前页、下一页、讲师备注、本地当前时间、总用时和按页累计讲述时间。计时纯函数在 `core/presenterTimer.ts`：`advanceSlideTimer` / `currentSlideElapsed` 按幻灯片 `id` 累计毫秒数（`Math.max(0, now - startedAt)` 钳制时钟回拨），`formatDuration` 对非有限值按 0 处理，小时数大于 0 输出 `HH:MM:SS`，否则 `MM:SS`。**交互状态同步（W8）**：`state` 在 `{ type: 'state', slideIndex, locale }` 上扩展可选字段 `steps?: Record<string, number>`（`slideId -> 非负整数已显现步数`）、`activeTabs?: Record<string, string>`（`<slideId>:<tabGroupKey>` -> `activeId`）、`preview?: { slideId: string, src: string } | null` 与 `previewSeq?: number`（非负整数单调序号）。`parsePresenterMessage` 显式校验并重建这些字段（`steps`/`activeTabs` 拷贝为新普通对象，`preview` 重建为 `{ slideId, src }` 剥离内部多余键），任一字段存在但类型非法整帧返回 `null`，顶层未知字段继续剥离；不带新字段的旧消息解析后新字段为 `undefined`。hash 仍为 `#/n`（`deckNavigation.ts` 与 QA 深链接契约不变）。
+
+交互 store（`slideInteraction.ts` 的 `createSlideInteractionStore`）由 `App.vue` 创建并通过 `slideInteractionKey` `provide`——普通视图、观众 `AudienceView` 与演讲者 `PresenterView` 都在 `App.vue` 模板树下，因此 `PresenterView` 内当前页与下一页两个 `DeckSlide` 以及观众视图拿到的是同一个 store 引用（`usePresenterSession` 也通过 `deps.interactionStore` 直接引用同一 store）。store 内含 `steps`（按 `slideId` 键控，避免当前页步进污染下一页预览）、`activeTabs`（按 `<slideId>:<tabGroupKey>` 键控，`<tabGroupKey>` 为显式 prop 或 `DeckSlide` 子树内从 `'0'` 递增的自动序号，跨窗口渲染顺序确定一致）、`preview`、`previewSeq` 与内部 `previewRevision`（每次预览开关或远端应用预览自增，保证同值新序号也触发组件 watch）。`StepReveal`/`TabPanel`/`ImageFigure` 均 `inject(key, null)` 并在无 provider 时回退纯本地行为（保证 SSR 烟测与孤立挂载正常）；在 provider 下写本地变更进 store 并读 store 更新，均有值相等守卫防循环 emit。
+
+- **presenter 发送**：`postState()` 把 `{ ...store.steps }`、`{ ...store.activeTabs }`、`store.preview`（拷贝或 `null`）与 `store.previewSeq` 作为普通可结构化克隆对象快照随 `state` 发出；`watch([currentIndex, locale])` 与 store 深 watch 只在 `role === 'presenter'` 时触发 `postState()`。周期 `heartbeat` 仍只承载 `{ type: 'heartbeat' }`（不携带交互字段也不回发），中途加入/刷新通过握手 `presenter-ready`/`audience-ready` 立即互发完整 `state` 补齐最新步进、页签与预览。
+- **audience 应用与回声/防抖抑制**：audience 收到 `state` 后照旧 `goTo`/`setLocale`，并用纯函数 `reduceAudienceInteractionState(tracker, message)` 计算增量补丁：未变化的 `steps`/`activeTabs` 键不进补丁（观众本地刚点改且演讲者未改的项不会被重发冲掉）；`preview` 只在 `previewSeq` 数字变化且消息带 `preview` 字段时进入补丁（`hasPreview: true`），应用进 store 时 `previewRevision` 自增驱动 `ImageFigure` 匹配 `slideId`+`src` 打开或关闭。观众本地 Esc 关闭预览只关本地 dialog（不触碰会话 tracker 的 `lastPreviewSeq`），因此后续同 `previewSeq` 心跳/state 重放不会重开；演讲者改变 `previewSeq`（开新图、`null` 关闭、重开）才再次生效。观众自身从不广播 `state` 或 store 变化，天然无回声循环；`BroadcastChannel` 发送全部使用展开后的普通对象快照，避免 reactive proxy 触发 `DataCloneError`。
+- **RM 与键盘链路**：`StepReveal` 在 `prefers-reduced-motion: reduce` 下保持全展开（`isComplete` 真、控件隐藏），显式/同步数值仍保存在 store，非 RM 时生效；普通模式下键盘方向键由 `StepReveal` 捕获阶段消费步进（`stopPropagation`），完成后放行冒泡给 `useDeckShortcuts` 翻页，点击与键盘步进共用同一 store 写入链路。
 
 权限或自动跨屏全屏失败时，`startManualPresenter` 清理未完成会话并创建新 `session` 进入兼容双窗口模式：当前窗口仍为 `AudienceView` 但不请求跨屏全屏，另开不指定屏幕坐标的演讲者弹窗；`presenterManual` 控制 `AudienceView` 显示兼容模式操作条，用户手动移动窗口后调用普通 `requestFullscreen()`，进入全屏后操作条隐藏。
 
 ### 会话 URL、心跳与失联处理
 
-常量集中在 `core/presenterSessionMachine.ts`，纯函数判定不直接操作 DOM：
+默认常量集中在 `core/presenterSessionMachine.ts`，纯函数判定不直接操作 DOM：
 
-- **存活参数**：初始握手超时 `PRESENTER_HANDSHAKE_TIMEOUT_MS = 8000`（8s）；presenter → audience 心跳每 1.5s，audience → presenter 心跳每 2s，双方存活轮询每 1s。收到 `heartbeat` 只更新本端 `lastSeen`，不回复消息（无心跳风暴）。协议消息类型为 `presenter-ready`、`audience-ready`、`state`、`heartbeat`、`exit`，经 `parsePresenterMessage` 严格校验。
+- **存活参数**：初始握手超时 `PRESENTER_HANDSHAKE_TIMEOUT_MS = 8000`（8s）；presenter → audience 心跳每 1.5s，audience → presenter 心跳每 2s，双方存活轮询每 1s。计时默认值经 `resolvePresenterSessionTiming()` 汇总在 `DEFAULT_PRESENTER_SESSION_TIMING`（常量导出值不变）；`usePresenterSession` 支持内部 `deps.timing` 参数或浏览器测试钩子 `window.__SLIDECRAFT_PRESENTER_TIMING__` 覆盖部分字段（只接受正有限数字覆盖），供编排层仿真测试在 1 秒内验证超时失联与恢复，默认行为零变化。收到 `heartbeat` 只更新本端 `lastSeen`，不回复消息（无心跳风暴）。协议消息类型为 `presenter-ready`、`audience-ready`、`state`、`heartbeat`、`exit`，经 `parsePresenterMessage` 严格校验。
 - **观众判 presenter 失联**：每次轮询先读 `presenterWindow.closed === true`（读取异常按未关闭处理）。一旦确认弹窗关闭，立即在观众本端执行清理（`role` 回 `normal`、关闭本端 channel、退出全屏），不再向已关闭窗口发消息。若已连接过（`hasConnectedOnce`）但超过 9s（`PRESENTER_LIVENESS_GRACE_MS = 9000`）未收到任何 presenter 消息且弹窗未被确认关闭，也只在观众本端恢复普通演示、退出全屏并关闭本端 channel：**不发送 `exit`，不强行 `close()` 残留弹窗**（`closePopup` 仅对 `popup-closed` 原因开启）。
 - **presenter 判 audience 失联**：presenter 的 1s 轮询发现已连接状态下超过 8s（`AUDIENCE_LIVENESS_GRACE_MS = 8000`）未收到任何 audience 消息（`state`/`heartbeat`/`audience-ready`），只把 `audienceConnected` 置为 `false`（连接指示灯熄灭），不关闭 presenter 窗口，可继续单机演讲；之后若再收到观众消息会恢复连接状态。
 
@@ -188,7 +194,7 @@ scale = Math.max(0.01, Math.min(
 `@slidecraft/qa` 不依赖任何运行时 Bridge 或注入式全局钩子，只读取 core 公开输出并模拟真实用户输入：
 
 - 画布：`[data-slidecraft-canvas]`；页组件根上的 `data-slide-id` 由 `DeckSlide` 属性透传输出。
-- 课件元数据：`.app-shell` 上的 `data-locales`（`deck.locales ?? [deck.defaultLocale]`，逗号分隔）、`data-default-locale`、`data-slide-count`；`.slide-counter[data-testid="slide-counter"]` 辅助确认目标页已渲染。
+- 课件元数据：`.app-shell` 上的 `data-locales`（`deck.locales ?? [deck.defaultLocale]`，逗号分隔）、`data-default-locale`、`data-deck-id`（当前 `deck.id`）、`data-slide-count`；`.slide-counter[data-testid="slide-counter"]` 辅助确认目标页已渲染。
 - 外壳按钮：`button[data-action="overview|notes|fullscreen|help|previous|next"]`（与语言无关）。
 - 语言：`<html lang>`、`localStorage` 的 `slidecraft-locale` 与 `LanguagePicker` 的 `role="combobox"`、`aria-expanded`、`aria-activedescendant`、选项 `data-locale`。巡检优先在干净 `Context` 预置语言并核对 `<html lang>`，不一致时回退真实 `LanguagePicker` UI 点击。
 - 视觉拍摄只注入运行时 `<style>` 覆盖外壳行布局与画布 `transform`，不修改 core 全局样式文件。

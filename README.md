@@ -18,12 +18,13 @@
 
 ## 快速开始
 
-环境要求：**Node.js 22.18 及以上（推荐 Node.js 24）**。`check:content` 和 `@slidecraft/core/vite` 依赖 Node 原生类型擦除；npm 使用根目录 workspaces 统一管理依赖，首次安装或更新 lockfile 都在根目录执行 `npm install`。
+环境要求：**Node.js 22.18 及以上（推荐 Node.js 24）**。自 `0.2.0` 起 `@slidecraft/core` 与 `@slidecraft/qa` 以预构建 `dist` 分发（消费方无需 `allowImportingTsExtensions`）；npm 使用根目录 workspaces 统一管理依赖，首次安装或更新 lockfile 都在根目录执行 `npm install`。首次克隆后若直接运行消费 `dist` 的子脚本，可先跑一次 `npm run build:packages`（根标准脚本的 `pre*` 钩子也会按内容 hash 自动检查/重建新鲜度）。
 
 ```bash
 npm install
+npm run build:packages # 预构建 @slidecraft/core 与 @slidecraft/qa 的 dist（强制全量；pre 钩子平时自动增量跳过）
 npm run dev            # 默认示例 demoDeck，默认端口 7100（占用时顺延）；加 ?deck=blueprint 预览蓝图示例
-npm run build          # typecheck + 普通课件单文件构建，输出 app/dist/index.html
+npm run build          # prebuild 确保包 dist 新鲜 + typecheck + 普通课件单文件构建，输出 app/dist/index.html
 ```
 
 `app/dist/index.html` 可直接双击用现代 Chrome／Edge 离线打开。常用检查命令：
@@ -37,7 +38,7 @@ npm run check:smoke    # 框架交互冒烟
 npm run check:offline  # 普通构建后执行 file:// 断网检查
 ```
 
-QA 自动使用系统分配端口的临时 server 和本机 Edge，无需预启 `npm run dev`。完整 `npm test` 中的 QA 测试以 `--test-concurrency=1` 串行运行，不要同时并行跑两套完整 QA 测试；联网干净安装测试（`production-install.test.mjs`）访问公网 npm registry（超时上限 600s）。完整命令与参数见 [`@slidecraft/qa`](packages/qa/README.md)。
+QA 自动使用系统分配端口的临时 server 和本机 Edge，无需预启 `npm run dev`。`slidecraft.qa.config.ts` 可用 `preset: 'strict'` 把 `console-error`/`dom-overflow`/`settle-timeout`/`slidecraft-warning`/`message-key-invalid` 升为 `error`（仍允许 `rules` 单项覆盖），用 `expectedSlides`/`expectedDeckId` 锁定外部期望页数与课件 ID，用 `requireNotes` 强制各语言非空备注；普通 `app` 预览对 `?deck=blueprint` 挂载蓝图，未知非空 `?deck=<值>` 渲染明确提示页而不再静默回退 demo。完整 `npm test` 中的 QA 测试以 `--test-concurrency=1` 串行运行，不要同时并行跑两套完整 QA 测试；联网安装测试包括 `production-install.test.mjs`（临时目录 `file:` 干净 `npm install`）与 `tarball-install.test.mjs`（仓库外 tarball 干净安装 + 类型编译 + content/visual/offline，超时上限 900s），访问公网 npm registry。完整命令与参数见 [`@slidecraft/qa`](packages/qa/README.md)。
 
 ## 在线组件库
 
@@ -57,9 +58,9 @@ npm run build:pages
 ```text
 .
 ├─ packages/
-│  ├─ core/                      # @slidecraft/core：运行时、组件、主题、i18n（源码导出 .ts / .vue）
-│  │  └─ src/                    # index.ts（公共出口）、vite.ts（构建辅助）、App.vue、core/（内部 composables 与纯函数）、components/、runtime/、i18n/、styles/
-│  └─ qa/                        # @slidecraft/qa：Node-only QA CLI（bin: slidecraft-qa）、content/module-graph 导出
+│  ├─ core/                      # @slidecraft/core：运行时、组件、主题、i18n（预构建 dist ESM + .d.ts + CSS）
+│  │  └─ src/                    # index.ts（源码出口）、vite.ts（构建辅助）、App.vue、core/、components/、runtime/、i18n/、styles/（构建脚本在 scripts/build.mjs）
+│  └─ qa/                        # @slidecraft/qa：Node-only QA CLI（dist 预编译 + bin/slidecraft-qa.mjs 薄包装），content/module-graph 导出
 ├─ decks/
 │  ├─ demo/                      # 默认示例课件（slides/<id>/{Slide.vue,index.ts} + messages.ts + assets/）
 │  └─ blueprint/                 # 工程蓝图主题示例课件（theme: 'engineering-blueprint'）
@@ -88,9 +89,9 @@ app/src/main.ts（开发组装层）──> decks/demo、decks/blueprint、@slid
 
 ## 制作或修改课件
 
-- 内置课件：编辑 `decks/demo` 或 `decks/blueprint` 中 `slides/<id>/Slide.vue` 与同目录 `index.ts` 的 `content`。
+- 内置课件：编辑 `decks/demo` 或 `decks/blueprint` 中现有的 `slides/<id>/Slide.vue` 与同目录 `index.ts` 的 `content`；新建页面首选 `slides/<id>/<PageName>Slide.vue` 命名（若用 `Slide.vue` 须显式 import 外壳 `Slide` 或用 `Slide as SlideLayout`）。
 - 新建仓库内课件：参考 `decks/demo/` 结构，在 `app/src/main.ts` 中传给 `createSlideCraftApp({ deck })`；无需也不应修改 `App.vue`。
-- 复制公共模板：从 `templates/slides/` 复制对应 `*Slide.vue` 与同名 `.ts` 示例。
+- 复制公共模板：从 `templates/slides/` 复制对应 `*Slide.vue`（保持 `<PageName>Slide.vue` 命名）与同名 `.ts` 示例。
 - 独立外部课件：参考 [examples/external-minimal/](examples/external-minimal/README.md) 或 [examples/external-blueprint/](examples/external-blueprint/README.md)，用 `file:` 安装 `@slidecraft/core` 与 `@slidecraft/qa`，复制 `packages/qa/templates/AGENTS.md` 作为项目 AI 规则。
 
 详见[课件制作](docs/authoring.md)。
@@ -109,6 +110,9 @@ app/src/main.ts（开发组装层）──> decks/demo、decks/blueprint、@slid
 
 ### 演讲者模式同步与退出要点
 
+- **同步范围（presenter → audience 单向权威）**：观众以演讲者 `state` 消息为准同步页码（`slideIndex`）与语言（`locale`），并同步当前页 `StepReveal` 步进（`steps`，键为 `slideId`）、页签选择（`activeTabs`，键为 `<slideId>:<tabGroupKey>`，未传 `tabGroupKey` 时用每个 `DeckSlide` 子树内自动分配的 `'0'`、`'1'`… 组序号）与图片预览（`preview` `{ slideId, src } | null` 配合顶层单调递增 `previewSeq`）。协议向后兼容只发 `slideIndex`/`locale` 的旧发送方；hash 格式仍为 `#/n`。观众本地改 hash 或按翻页键不反向驱动演讲者；观众本地点击 tab 在演讲者未改该项时不会被周期重发覆盖。
+- **图片预览与 `previewSeq` 去重**：`preview` 只在 `previewSeq` 变化时应用（包括带新 `previewSeq` 的 `preview: null` 关闭）。因此观众本地按 Esc 关闭预览只影响本端，后续心跳或相同 `previewSeq` 的周期状态重发不会把预览重开；演讲者下次开新图、关预览或重开预览使 `previewSeq` 递增后才重新同步给观众。
+- **多屏验收分层**：自动化测试覆盖 mock Window Management/全屏 API 下的“多屏逻辑与同步仿真”（结论只能写“多屏逻辑与同步仿真通过”），真实 Window Management 权限、跨屏全屏落屏与 OS 扩展模式仍须按 [`docs/deployment.md`](docs/deployment.md#多屏验收分层口径与实机验收记录表模板) 实机人工勾选并填写验收记录表（`hardware-verified`）；未完成实机表时汇报只能写“未做实机多屏验收”或 `hardware-verified: no`。
 - 会话期间演讲者弹窗 URL 保留 `presenter=1&session=<id>`；页面隐藏或刷新不会广播 `exit`（无 `beforeunload` 退出广播）。心跳为演讲者 → 观众 1.5s、观众 → 演讲者 2s，存活轮询 1s，初始握手超时 8s。
 - **刷新演讲者弹窗**：URL 参数仍在，重新加载后用同一 `sessionId` 重建 channel 并重新握手同步状态；观众保持 audience 与全屏，不弹启动失败提示。
 - **刷新观众主窗口**：观众 URL 本身无 `presenter` 参数，刷新后回到 `normal` 普通演示；残留的演讲者弹窗在超过 8s 收不到观众消息后仅熄灭连接指示灯，可继续单机演讲。
@@ -121,7 +125,7 @@ app/src/main.ts（开发组装层）──> decks/demo、decks/blueprint、@slid
 
 | 文档 | 内容 |
 | --- | --- |
-| [core 包说明](packages/core/README.md) | 源码导出契约、exports 映射、公共导出与 Vite 配置（迁移记录见 [MIGRATION.md](packages/core/MIGRATION.md)） |
+| [core 包说明](packages/core/README.md) | 预构建 `dist` 导出契约、exports 映射、公共导出与 Vite 配置（迁移记录见 [MIGRATION.md](packages/core/MIGRATION.md)，变更记录见 `CHANGELOG.md`） |
 | [QA 包说明](packages/qa/README.md) | `slidecraft-qa` 命令、配置、报告、进程与生命周期契约 |
 | [快速开始](docs/getting-started.md) | 安装、预览、演示操作、演讲者模式与首次修改 |
 | [课件制作](docs/authoring.md) | 新建课件、公共模板、主题、资源与外部 `file:` 课件 |
@@ -142,7 +146,7 @@ app/src/main.ts（开发组装层）──> decks/demo、decks/blueprint、@slid
 
 - 面向固定 16:9 逻辑画布，不是响应式网页排版框架；不包含 PDF/PPTX 导出或可视化编辑器。
 - 一次应用实例加载一套课件；`App.vue` 只接收 `deck` prop。
-- `@slidecraft/core` 为源码导出，尚无预构建 `dist`；升级约定见 [`packages/core/MIGRATION.md`](packages/core/MIGRATION.md)。
+- `@slidecraft/core` 与 `@slidecraft/qa` 自 `0.2.0` 起分发预构建 `dist`（`file:` 安装仍软链上游目录，修改上游 `src` 后须先 `npm run build:packages`；tarball 安装为 `node_modules` 内真实目录）；升级约定见 [`packages/core/MIGRATION.md`](packages/core/MIGRATION.md) 与两包 `CHANGELOG.md`。
 - 仓库已跟踪的 HTML 是 `app/index.html` 与 `examples/external-minimal/index.html` 源码入口模板；不要未经用户明确要求覆盖根目录或其他位置放置的独立交付 HTML，也不要把 `app/dist/` 复制到根目录。
 
 ## 第三方资源

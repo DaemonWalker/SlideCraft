@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import type { Browser, BrowserContext } from 'playwright-core'
 import { launchEdge } from '../browser.ts'
 import { runSession } from '../lifecycle.ts'
-import { validateQaConfig } from '../config.ts'
+import { reportRuntimeExpectationMismatches } from '../runtime-expectations.ts'
 import {
   buildPageUrl,
   navigateToPage,
@@ -16,6 +16,7 @@ import {
 } from '../deck-info.ts'
 import { settlePage } from '../settle.ts'
 import { measureDataOverflowInBrowser } from '../metrics.ts'
+import { collectDiagramMarkerFindingsInBrowser } from '../diagram-markers.ts'
 import { attachSignalCollectors } from '../page-signals.ts'
 import { prepareTargetPage } from '../navigation-recovery.ts'
 import {
@@ -70,18 +71,6 @@ export async function runOfflineCommand(options: OfflineOptions = {}): Promise<C
       args: { htmlPath, slides: options.slides, locales: options.locales },
     },
     async (session) => {
-      try {
-        validateQaConfig(config)
-      } catch (error) {
-        session.reporter.addIssue({
-          severity: 'error',
-          rule: 'qa-config-invalid',
-          phase: 'offline',
-          message: error instanceof Error ? error.message : String(error),
-        }, { bypassRules: true })
-        return
-      }
-
       session.reporter.setMeta({ htmlPath })
       if (!fsSync.existsSync(htmlPath)) {
         throw new Error(`离线 HTML 不存在：${htmlPath}。请先运行 npm run build（或 npm run build:offline）后再执行 offline。`)
@@ -112,6 +101,7 @@ export async function runOfflineCommand(options: OfflineOptions = {}): Promise<C
         trackContext: (c) => session.trackContext(c),
         setupContext: (context) => installOfflineRouteGuard(context, externalRequests),
       })
+      if (reportRuntimeExpectationMismatches(session.reporter, config, runtimeInfo, 'offline')) return
       if (!runtimeInfo.slideCount) throw new Error('离线页面未提供有效页数（data-slide-count）。')
 
       let locales: string[]
@@ -196,6 +186,7 @@ export async function runOfflineCommand(options: OfflineOptions = {}): Promise<C
               const settle = await settlePage(page, { timeoutMs: settleTimeoutMs })
 
               const overflowCount = await page.evaluate(() => document.querySelectorAll('[data-slidecraft-canvas] [data-overflow]').length)
+              const diagramMarkers = await page.evaluate(collectDiagramMarkerFindingsInBrowser)
               const attachmentCount = await page.locator('a[download]').count()
               if (attachmentCount > 0 && !attachmentPages.includes(n)) attachmentPages.push(n)
 
@@ -224,6 +215,26 @@ export async function runOfflineCommand(options: OfflineOptions = {}): Promise<C
                   selector: '[data-slidecraft-canvas] [data-overflow]',
                   details: { count: overflowCount, items: measured.items },
                 })
+              }
+              if (diagramMarkers.length > 0) {
+                const markerScreenshotRel = path.posix.join('screenshots', 'offline', `${String(n).padStart(2, '0')}-${slideId}-${locale}.png`)
+                await getScreenshot(markerScreenshotRel)
+                for (const item of diagramMarkers) {
+                  session.reporter.addIssue({
+                    severity: 'error',
+                    rule: item.rule,
+                    phase: 'offline',
+                    message: item.message,
+                    suggestion: item.suggestion,
+                    pageId: slideId,
+                    slideId,
+                    pageIndex: n,
+                    locale,
+                    screenshot: markerScreenshotRel,
+                    selector: item.selector,
+                    details: item.details,
+                  })
+                }
               }
               const drained = signals.drain()
               for (const message of drained.pageErrors) {

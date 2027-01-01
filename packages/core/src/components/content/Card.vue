@@ -1,12 +1,17 @@
 <script setup lang="ts">
+import type { PropType } from 'vue'
 import type { SemanticTone } from '../types'
 
-withDefaults(defineProps<{
-  title?: string
-  tone?: SemanticTone
-}>(), {
-  title: '',
-  tone: 'default',
+defineProps({
+  title: {
+    type: String,
+    default: '',
+  },
+  tone: {
+    type: String as PropType<SemanticTone>,
+    default: 'default',
+    validator: (value: string) => ['default', 'accent', 'warning', 'success'].includes(value),
+  },
 })
 </script>
 

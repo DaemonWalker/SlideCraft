@@ -13,16 +13,16 @@ import {
 import type { PresenterFailure, PresenterMessage, PresenterScreen } from './presenter'
 import { parsePresenterMessage, stripPresenterQueryParams } from './presenterProtocol.ts'
 import {
-  AUDIENCE_HEARTBEAT_INTERVAL_MS,
-  AUDIENCE_LIVENESS_GRACE_MS,
-  PRESENTER_HANDSHAKE_TIMEOUT_MS,
-  PRESENTER_HEARTBEAT_INTERVAL_MS,
-  PRESENTER_LIVENESS_GRACE_MS,
-  PRESENTER_LIVENESS_INTERVAL_MS,
   evaluateAudienceLiveness,
+  resolvePresenterSessionTiming,
   shouldMarkAudienceDisconnected,
 } from './presenterSessionMachine.ts'
-import type { AudienceLivenessReason } from './presenterSessionMachine.ts'
+import type { AudienceLivenessReason, PresenterSessionTiming } from './presenterSessionMachine.ts'
+import {
+  createAudienceInteractionTracker,
+  reduceAudienceInteractionState,
+} from '../runtime/slideInteraction'
+import type { SlideInteractionStore } from '../runtime/slideInteraction'
 import type { Locale } from './types'
 
 export type AppRole = 'normal' | 'presenter' | 'audience'
@@ -36,7 +36,14 @@ export function usePresenterSession(deps: {
   setLocale: (locale: Locale) => void
   exitFullscreen: () => Promise<void>
   t: (path: string) => string
+  interactionStore?: SlideInteractionStore
+  timing?: Partial<PresenterSessionTiming>
 }) {
+  const globalTiming = typeof window !== 'undefined'
+    ? (window as unknown as { __SLIDECRAFT_PRESENTER_TIMING__?: Partial<PresenterSessionTiming> }).__SLIDECRAFT_PRESENTER_TIMING__
+    : undefined
+  const timing = resolvePresenterSessionTiming({ ...globalTiming, ...deps.timing })
+  let audienceTracker = createAudienceInteractionTracker()
   const initialSession = getInitialPresenterSession()
   const role = ref<AppRole>(initialSession ? 'presenter' : 'normal')
   const sessionId = ref<string | null>(initialSession)
@@ -79,10 +86,19 @@ export function usePresenterSession(deps: {
 
   const postState = () => {
     if (!presenterChannel) return
+    const store = deps.interactionStore
     post({
       type: 'state',
       slideIndex: deps.currentIndex.value,
       locale: deps.locale.value,
+      ...(store
+        ? {
+          steps: { ...store.steps },
+          activeTabs: { ...store.activeTabs },
+          preview: store.preview ? { ...store.preview } : null,
+          previewSeq: store.previewSeq,
+        }
+        : {}),
     })
   }
 
@@ -105,6 +121,7 @@ export function usePresenterSession(deps: {
     lastPresenterSeenAt = 0
     presenterEverConnected = false
     lastAudienceSeenAt = 0
+    audienceTracker = createAudienceInteractionTracker()
   }
 
   const closePresenterPopup = () => {
@@ -169,6 +186,11 @@ export function usePresenterSession(deps: {
         deps.goTo(message.slideIndex)
       }
       if (deps.locales.includes(message.locale)) deps.setLocale(message.locale)
+      if (deps.interactionStore) {
+        const result = reduceAudienceInteractionState(audienceTracker, message)
+        audienceTracker = result.tracker
+        deps.interactionStore.applyAudiencePatch(result.patch)
+      }
     } else if (message.type === 'heartbeat') {
       lastPresenterSeenAt = Date.now()
     } else if (message.type === 'exit') {
@@ -200,7 +222,7 @@ export function usePresenterSession(deps: {
         connected: audienceConnected.value,
         now: Date.now(),
         lastSeenAt: lastAudienceSeenAt,
-        graceMs: AUDIENCE_LIVENESS_GRACE_MS,
+        graceMs: timing.audienceLivenessGraceMs,
       })) {
         audienceConnected.value = false
       }
@@ -219,7 +241,7 @@ export function usePresenterSession(deps: {
       const reason = evaluateAudienceLiveness({
         now: Date.now(),
         lastSeenAt: lastPresenterSeenAt,
-        graceMs: PRESENTER_LIVENESS_GRACE_MS,
+        graceMs: timing.presenterLivenessGraceMs,
         popupClosed,
         hasConnectedOnce: presenterEverConnected,
       })
@@ -236,13 +258,13 @@ export function usePresenterSession(deps: {
     if (role.value === 'presenter') {
       heartbeatTimer = setInterval(() => {
         if (!disposed && role.value === 'presenter') post({ type: 'heartbeat' })
-      }, PRESENTER_HEARTBEAT_INTERVAL_MS)
+      }, timing.presenterHeartbeatIntervalMs)
     } else if (role.value === 'audience') {
       audienceHeartbeatTimer = setInterval(() => {
         if (!disposed && role.value === 'audience') post({ type: 'heartbeat' })
-      }, AUDIENCE_HEARTBEAT_INTERVAL_MS)
+      }, timing.audienceHeartbeatIntervalMs)
     }
-    livenessTimer = setInterval(checkLiveness, PRESENTER_LIVENESS_INTERVAL_MS)
+    livenessTimer = setInterval(checkLiveness, timing.livenessIntervalMs)
   }
 
   const setupAudienceChannel = (id: string) => {
@@ -282,7 +304,7 @@ export function usePresenterSession(deps: {
       if (!disposed && role.value === 'audience' && !audienceConnected.value) {
         void rollbackPresenter('sync')
       }
-    }, PRESENTER_HANDSHAKE_TIMEOUT_MS)
+    }, timing.handshakeTimeoutMs)
   }
 
   const rollbackPresenter = async (failure: PresenterFailure) => {
@@ -411,6 +433,16 @@ export function usePresenterSession(deps: {
   watch([deps.currentIndex, deps.locale], () => {
     if (role.value === 'presenter') postState()
   })
+
+  if (deps.interactionStore) {
+    watch(
+      () => [deps.interactionStore!.steps, deps.interactionStore!.activeTabs, deps.interactionStore!.previewSeq] as const,
+      () => {
+        if (role.value === 'presenter') postState()
+      },
+      { deep: true },
+    )
+  }
 
   onMounted(() => {
     if (role.value === 'presenter' && sessionId.value) {

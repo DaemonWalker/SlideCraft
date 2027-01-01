@@ -5,6 +5,36 @@ export const PRESENTER_LIVENESS_GRACE_MS = 9000
 export const AUDIENCE_LIVENESS_GRACE_MS = 8000
 export const PRESENTER_HANDSHAKE_TIMEOUT_MS = 8000
 
+export interface PresenterSessionTiming {
+  presenterHeartbeatIntervalMs: number
+  audienceHeartbeatIntervalMs: number
+  livenessIntervalMs: number
+  presenterLivenessGraceMs: number
+  audienceLivenessGraceMs: number
+  handshakeTimeoutMs: number
+}
+
+export const DEFAULT_PRESENTER_SESSION_TIMING: PresenterSessionTiming = {
+  presenterHeartbeatIntervalMs: PRESENTER_HEARTBEAT_INTERVAL_MS,
+  audienceHeartbeatIntervalMs: AUDIENCE_HEARTBEAT_INTERVAL_MS,
+  livenessIntervalMs: PRESENTER_LIVENESS_INTERVAL_MS,
+  presenterLivenessGraceMs: PRESENTER_LIVENESS_GRACE_MS,
+  audienceLivenessGraceMs: AUDIENCE_LIVENESS_GRACE_MS,
+  handshakeTimeoutMs: PRESENTER_HANDSHAKE_TIMEOUT_MS,
+}
+
+export const resolvePresenterSessionTiming = (
+  overrides?: Partial<PresenterSessionTiming> | null,
+): PresenterSessionTiming => {
+  const resolved: PresenterSessionTiming = { ...DEFAULT_PRESENTER_SESSION_TIMING }
+  if (!overrides || typeof overrides !== 'object') return resolved
+  for (const key of Object.keys(resolved) as Array<keyof PresenterSessionTiming>) {
+    const value = overrides[key]
+    if (typeof value === 'number' && Number.isFinite(value) && value > 0) resolved[key] = value
+  }
+  return resolved
+}
+
 export type AudienceLivenessReason = 'none' | 'popup-closed' | 'heartbeat-timeout'
 
 export interface AudienceLivenessInput {

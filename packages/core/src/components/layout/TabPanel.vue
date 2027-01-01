@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { ref, useId, watch } from 'vue'
+import { computed, inject, ref, useId, watch } from 'vue'
+import { slideContextKey } from '../../runtime/slideContext'
+import {
+  buildTabInteractionKey,
+  resolveControlledTabId,
+  slideInteractionKey,
+} from '../../runtime/slideInteraction'
 
 export interface TabPanelItem {
   id: string
@@ -10,22 +16,58 @@ const props = withDefaults(defineProps<{
   items: TabPanelItem[]
   defaultActive?: string
   ariaLabel?: string
+  activeId?: string
+  tabGroupKey?: string
 }>(), {
   defaultActive: '',
   ariaLabel: '',
+  activeId: undefined,
+  tabGroupKey: '',
 })
 
+const emit = defineEmits<{
+  'update:activeId': [id: string]
+}>()
+
 const uid = useId()
-const initialActive = props.items.some((item) => item.id === props.defaultActive)
+const slideContext = inject(slideContextKey, null)
+const interactionStore = inject(slideInteractionKey, null)
+const allocatedGroupKey = slideContext?.allocateTabGroupKey ? slideContext.allocateTabGroupKey() : 'default'
+const storeKey = computed(() => (
+  slideContext?.slideId
+    ? buildTabInteractionKey(slideContext.slideId, props.tabGroupKey || allocatedGroupKey)
+    : ''
+))
+const defaultActiveId = () => (props.items.some((item) => item.id === props.defaultActive)
   ? props.defaultActive
-  : props.items[0]?.id ?? ''
-const activeId = ref(initialActive)
+  : props.items[0]?.id ?? '')
+const initialActive = resolveControlledTabId(props.activeId, props.items) ?? defaultActiveId()
+const currentActiveId = ref(initialActive)
+
+const applyTabSelection = (id: string, fromStore = false) => {
+  if (!props.items.some((item) => item.id === id)) return
+  if (currentActiveId.value !== id) {
+    currentActiveId.value = id
+    emit('update:activeId', id)
+  }
+  if (!fromStore && interactionStore && storeKey.value) {
+    interactionStore.setActiveTab(storeKey.value, id)
+  }
+}
+
+watch(() => props.activeId, (value) => {
+  const controlled = resolveControlledTabId(value, props.items)
+  if (controlled) applyTabSelection(controlled)
+})
+
+watch(() => (storeKey.value && interactionStore ? interactionStore.activeTabs[storeKey.value] : undefined), (value) => {
+  if (typeof value === 'string') applyTabSelection(value, true)
+})
 
 watch(() => props.items.map((item) => item.id), () => {
-  if (props.items.some((item) => item.id === activeId.value)) return
-  activeId.value = props.items.some((item) => item.id === props.defaultActive)
-    ? props.defaultActive
-    : props.items[0]?.id ?? ''
+  if (props.items.some((item) => item.id === currentActiveId.value)) return
+  const controlled = resolveControlledTabId(props.activeId, props.items)
+  currentActiveId.value = controlled ?? defaultActiveId()
 })
 
 const tabId = (id: string) => `tab-panel-${uid}-${id}-tab`
@@ -44,12 +86,12 @@ const panelId = (id: string) => `tab-panel-${uid}-${id}-panel`
         :id="tabId(item.id)"
         :key="item.id"
         class="tab-panel__tab"
-        :class="{ 'tab-panel__tab--active': activeId === item.id }"
+        :class="{ 'tab-panel__tab--active': currentActiveId === item.id }"
         type="button"
         role="tab"
-        :aria-selected="activeId === item.id"
+        :aria-selected="currentActiveId === item.id"
         :aria-controls="panelId(item.id)"
-        @click="activeId = item.id"
+        @click="applyTabSelection(item.id)"
       >
         {{ item.label }}
       </button>
@@ -58,13 +100,13 @@ const panelId = (id: string) => `tab-panel-${uid}-${id}-panel`
     <div class="tab-panel__content">
       <div
         v-for="item in items"
-        v-show="activeId === item.id"
+        v-show="currentActiveId === item.id"
         :id="panelId(item.id)"
         :key="item.id"
         class="tab-panel__panel"
         role="tabpanel"
         :aria-labelledby="tabId(item.id)"
-        :tabindex="activeId === item.id ? 0 : -1"
+        :tabindex="currentActiveId === item.id ? 0 : -1"
       >
         <slot :name="item.id" />
       </div>

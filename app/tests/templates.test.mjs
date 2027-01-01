@@ -17,12 +17,12 @@ test('templates/slides 7 个公共模板内容合法、类型检查覆盖且可�
   const server = await createContentCheckServer(repoRoot)
   try {
     await server.listen()
-    const [{ createSSRApp, h }, { renderToString }, coreMod, templatesMod] = await Promise.all([
+    const [{ createSSRApp, h }, { renderToString }] = await Promise.all([
       import('vue'),
       import('@vue/server-renderer'),
-      server.ssrLoadModule('@slidecraft/core'),
-      server.ssrLoadModule(templatesEntry),
     ])
+    const coreMod = await server.ssrLoadModule('@slidecraft/core')
+    const templatesMod = await server.ssrLoadModule(templatesEntry)
     const deck = templatesMod.templateExampleDeck
     coreMod.registerDeckMessages(deck)
     const { useI18n, DeckSlide, SlideViewport } = coreMod

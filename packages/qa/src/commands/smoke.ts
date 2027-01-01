@@ -1,7 +1,7 @@
 import path from 'node:path'
 import type { Page } from 'playwright-core'
 import { prepareHttpTarget, runSession } from '../lifecycle.ts'
-import { validateQaConfig } from '../config.ts'
+import { reportRuntimeExpectationMismatches } from '../runtime-expectations.ts'
 import {
   buildPageUrl,
   canvasLocator,
@@ -68,17 +68,6 @@ export async function runSmokeCommand(options: SmokeOptions = {}): Promise<Comma
       args: { baseUrl: options.baseUrl, root: options.root },
     },
     async (session) => {
-      try {
-        validateQaConfig(config)
-      } catch (error) {
-        session.reporter.addIssue({
-          severity: 'error',
-          rule: 'qa-config-invalid',
-          phase: 'smoke',
-          message: error instanceof Error ? error.message : String(error),
-        }, { bypassRules: true })
-        return
-      }
       const { baseUrl } = await prepareHttpTarget(session, options)
       const browser = session.browser!
       const context = session.trackContext(await browser.newContext({
@@ -92,6 +81,9 @@ export async function runSmokeCommand(options: SmokeOptions = {}): Promise<Comma
       page.on('pageerror', (e) => pageErrors.push(e.message))
       await page.goto(buildPageUrl(baseUrl, 1, options.query), { waitUntil: 'domcontentloaded', timeout: 30_000 })
       const runtimeInfo = await readDeckRuntimeInfo(page)
+      if (reportRuntimeExpectationMismatches(session.reporter, config, runtimeInfo, 'smoke')) {
+        return
+      }
       const slideCount = runtimeInfo.slideCount
       const locales = config.locales ?? runtimeInfo.locales
       session.reporter.locales = locales

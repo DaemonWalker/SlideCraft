@@ -2,9 +2,9 @@ import fs from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import type { ViteDevServer } from 'vite'
+import type { PluginOption, ViteDevServer } from 'vite'
 import { QaSetupError } from './browser.ts'
+import { importPeerModule, resolvePeerPackageRoot } from './resolve-peer.ts'
 
 export async function allocateOsPort(): Promise<number> {
   return new Promise<number>((resolve, reject) => {
@@ -27,20 +27,23 @@ export interface QaServerHandle {
   close: () => Promise<void>
 }
 
-const findRepoRoot = () => fileURLToPath(new URL('../../../', import.meta.url))
+export const findCoreRoot = (cwd?: string): string | undefined => {
+  return resolvePeerPackageRoot('@slidecraft/core', cwd)
+}
 
-export const findCoreRoot = (): string | undefined => {
-  try {
-    const resolved = import.meta.resolve('@slidecraft/core/vite')
-    let dir = path.dirname(fs.realpathSync(fileURLToPath(resolved)))
-    while (dir !== path.dirname(dir)) {
-      if (path.basename(dir) === 'core' && fs.existsSync(path.join(dir, 'package.json'))) return dir
-      dir = path.dirname(dir)
+const expandAllowDirs = (dirs: Array<string | undefined>): string[] => {
+  const set = new Set<string>()
+  for (const dir of dirs) {
+    if (!dir) continue
+    const resolved = path.resolve(dir)
+    set.add(resolved)
+    try {
+      set.add(fs.realpathSync(resolved))
+    } catch {
+      // keep unresolved path entry
     }
-  } catch {
-    return undefined
   }
-  return undefined
+  return [...set]
 }
 
 export function resolveViteConfigFile(
@@ -106,6 +109,15 @@ export function detachViteSignalHooks(snapshot: ReturnType<typeof snapshotProces
   }
 }
 
+export const loadVuePlugin = async (cwd: string) => {
+  const mod = await importPeerModule<Record<string, unknown>>('@vitejs/plugin-vue', cwd)
+  const factory = mod.default ?? mod
+  if (typeof factory !== 'function') {
+    throw new QaSetupError('qa-peer-missing', '@vitejs/plugin-vue 未导出可用的默认插件函数，请在消费工程安装 ESM 兼容的 @vitejs/plugin-vue。')
+  }
+  return factory as (options?: Record<string, unknown>) => PluginOption
+}
+
 export async function startQaServer(options: { cwd?: string; root?: string; configFile?: string; viteConfigFile?: string } = {}): Promise<QaServerHandle> {
   const cwd = path.resolve(options.cwd ?? process.cwd())
   const rootDir = resolveViteRoot(cwd, options.root)
@@ -114,7 +126,7 @@ export async function startQaServer(options: { cwd?: string; root?: string; conf
   }
   const viteConfigFile = resolveViteConfigFile(options, cwd)
 
-  const { createServer } = await import('vite')
+  const { createServer } = await importPeerModule<typeof import('vite')>('vite', cwd)
   let server: ViteDevServer | undefined
   try {
     const candidateConfig = viteConfigFile
@@ -123,7 +135,7 @@ export async function startQaServer(options: { cwd?: string; root?: string; conf
           .map((name) => path.join(rootDir, name))
           .find((p) => fs.existsSync(p))
 
-    const allow = [rootDir, cwd, findRepoRoot(), os.tmpdir(), findCoreRoot()].filter(Boolean) as string[]
+    const allow = expandAllowDirs([rootDir, cwd, os.tmpdir(), findCoreRoot(cwd)])
     const signalSnapshot = snapshotProcessSignalHooks()
     server = await createServer({
       root: rootDir,
@@ -132,8 +144,8 @@ export async function startQaServer(options: { cwd?: string; root?: string; conf
       appType: 'spa',
       ...(candidateConfig ? {} : {
         plugins: [
-          (await import('@vitejs/plugin-vue')).default(),
-          (await import('@slidecraft/core/vite')).attachmentLimits(),
+          (await loadVuePlugin(cwd))(),
+          (await importPeerModule<{ attachmentLimits: (options?: Record<string, unknown>) => PluginOption }>('@slidecraft/core/vite', cwd)).attachmentLimits(),
         ],
       }),
       resolve: { dedupe: ['vue'] },

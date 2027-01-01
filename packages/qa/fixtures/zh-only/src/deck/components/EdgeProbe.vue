@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 
-const params = new URLSearchParams(window.location.search)
+const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search)
 const probeCase = params.get('case') ?? ''
 const spinEl = ref<HTMLElement>()
 

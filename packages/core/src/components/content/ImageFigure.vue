@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { nextTick, onUnmounted, ref } from 'vue'
+import { nextTick, onUnmounted, ref, watch, inject } from 'vue'
 import { Maximize2, X } from '@lucide/vue'
 import { useI18n } from '../../i18n'
+import { slideContextKey } from '../../runtime/slideContext'
+import { slideInteractionKey } from '../../runtime/slideInteraction'
 
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   src: string
   alt: string
   caption?: string
@@ -16,23 +18,52 @@ withDefaults(defineProps<{
 })
 
 const { t } = useI18n()
+const slideContext = inject(slideContextKey, null)
+const interactionStore = inject(slideInteractionKey, null)
 const trigger = ref<HTMLButtonElement>()
 const dialog = ref<HTMLDialogElement>()
 const isOpen = ref(false)
 
-const openPreview = async () => {
+const showLocalPreview = async () => {
   isOpen.value = true
   await nextTick()
-  dialog.value?.showModal()
+  if (dialog.value && !dialog.value.open) dialog.value.showModal()
+}
+
+const openPreview = async () => {
+  await showLocalPreview()
+  if (interactionStore && slideContext?.slideId) {
+    interactionStore.openPreview(slideContext.slideId, props.src)
+  }
 }
 
 const closePreview = () => {
-  dialog.value?.close()
+  if (dialog.value?.open) dialog.value.close()
 }
 
 const onDialogClose = () => {
   isOpen.value = false
   trigger.value?.focus()
+  if (
+    interactionStore
+    && slideContext?.slideId
+    && interactionStore.preview?.slideId === slideContext.slideId
+    && interactionStore.preview.src === props.src
+  ) {
+    interactionStore.closePreview(slideContext.slideId)
+  }
+}
+
+if (interactionStore) {
+  watch(() => interactionStore.previewRevision, () => {
+    const directive = interactionStore.preview
+    const slideId = slideContext?.slideId
+    if (!directive || !slideId || directive.slideId !== slideId || directive.src !== props.src) {
+      if (dialog.value?.open) dialog.value.close()
+      return
+    }
+    if (!isOpen.value || !dialog.value?.open) void showLocalPreview()
+  })
 }
 
 const onBackdropClick = (event: MouseEvent) => {
@@ -157,7 +188,7 @@ onUnmounted(() => {
   padding: 14px 20px;
   border-top: 1px solid var(--line);
   color: var(--ink-muted);
-  font-size: 17px;
+  font-size: 18px;
 }
 
 .image-lightbox {
@@ -219,7 +250,7 @@ onUnmounted(() => {
 .image-lightbox__caption {
   max-width: 75ch;
   color: var(--on-dark);
-  font-size: 16px;
+  font-size: 20px;
   line-height: 1.6;
   text-align: center;
 }

@@ -1,5 +1,6 @@
 export { runCli } from './cli.ts'
 export { loadQaConfig, validateQaConfig, QaConfigError } from './config.ts'
+export { strictRules } from './presets.ts'
 export { runContentCommand } from './commands/content.ts'
 export { runContentCli } from './content-cli.ts'
 export { runVisualCommand } from './commands/visual.ts'
@@ -25,6 +26,7 @@ export type {
   QaConfig,
   QaIssue,
   QaReport,
+  QaReportCoverage,
   CommandResult,
   Severity,
   RuleSetting,

@@ -1,5 +1,6 @@
 import path from 'node:path'
 import { loadQaConfig } from './config.ts'
+import { QaReporter } from './reporter.ts'
 import { runContentCommand } from './commands/content.ts'
 import { runVisualCommand } from './commands/visual.ts'
 import { runSmokeCommand } from './commands/smoke.ts'
@@ -42,13 +43,14 @@ visual / smoke / probes 参数：
   --edge-path <path>      Edge 可执行文件路径（也可用环境变量 SLIDECRAFT_EDGE_PATH）
   --headed                使用有头浏览器（默认 headless）
   --query <string>        附加到页面 URL 的查询参数（例如 "?deck=blueprint"）
-  --settle-timeout <ms>   页面 settle 预算（毫秒，需 > 0；visual/smoke/offline/probes 生效）
+  --settle-timeout <ms>   页面 settle 预算（毫秒，需 > 0；visual/smoke/offline/probes 生效；smoke 只改等待预算，不发 settle-timeout 规则）
   visual 专属：
   --slides <list>         只检查指定页码（如 1,3-5）
   --locales <list>        只检查指定语言（如 zh-CN,en）
   --no-reduced-motion     跳过 reduced-motion pass
   --typography / --no-typography  临时开启/关闭 typography pass（覆盖 config.typography.enabled）
-  --no-probes             在 visual 中跳过已配置的 probes 比较
+  --probes / --no-probes  开启/跳过 visual 中已配置的 probes 比较（--probes 只在 config.probes 非空时生效，不会凭空开启空配置）
+  --interaction-states / --no-interaction-states  开启/关闭交互态巡检（仅 visual 有效，覆盖 config.interactionStates；默认 false；截图写 screenshots/interaction/）
 
 probes / visual 基线参数：
   --update-baseline       显式更新 JSON 测量基线（仅 probes / visual 可用；普通比较绝不改写）
@@ -59,9 +61,9 @@ sheets 参数：
   --from-dir <dir>        直接读取已有 PNG 目录（不自动重开浏览器；目录无图时报错）
   --run-visual            先运行 visual 再拼图
   --no-visual-fallback    默认截图目录无图时不自动先跑 visual，直接报错
-  --columns <n>           每行缩略图列数（默认 3）
-  --rows <n>              每页行数（默认 2，即 3×2 六宫格）
-  --per-sheet <n>         每张拼图最多页数（默认 columns×rows）
+  --columns <n>           每行缩略图列数（1..8 整数，默认 3）
+  --rows <n>              每页行数（1..8 整数，默认 2，即 3×2 六宫格）
+  --per-sheet <n>         每张拼图最多页数（1..columns×rows 整数，默认 columns×rows）
   --thumb-width <px>      单格缩略图宽度（默认 640，16:9 高度自动换算）
   --format jpeg|png       拼图输出格式（默认 jpeg，质量 quality=82）
   --quality <1-100>       JPEG 质量
@@ -71,7 +73,7 @@ offline 参数：
   --html <path>           单文件 HTML 路径（默认 <cwd>/dist/index.html）
   --slides <list> / --locales <list> / --query <string>
 
-退出码：0 通过；1 检查失败或运行异常（报告仍会写盘）；2 参数错误。
+退出码：0 通过；1 检查失败、配置错误或运行异常；2 参数错误（预检/配置失败也会写本轮失败报告覆盖 report.json）。
 `
 
 interface ParsedArgs {
@@ -89,6 +91,7 @@ interface ParsedArgs {
   reducedMotion?: boolean
   typography?: boolean
   probes?: boolean
+  interactionStates?: boolean
   updateBaseline?: boolean
   update?: boolean
   baselineFile?: string
@@ -120,6 +123,7 @@ const COMMAND_ALLOWED_FLAGS: Record<string, ReadonlySet<string>> = {
     ...COMMON_FLAGS, '--root', '--vite-config', '--base-url', '--edge-path', '--headed', '--query',
     '--slides', '--locales', '--no-reduced-motion', '--reduced-motion',
     '--typography', '--no-typography', '--probes', '--no-probes',
+    '--interaction-states', '--no-interaction-states',
     '--update-baseline', '--baseline-file', '--tolerance', '--settle-timeout',
   ]),
   smoke: new Set([
@@ -169,6 +173,7 @@ function parseArgs(argv: string[]): ParsedArgs {
   const booleanFlags = new Set([
     '--headed', '--no-reduced-motion', '--reduced-motion',
     '--typography', '--no-typography', '--probes', '--no-probes',
+    '--interaction-states', '--no-interaction-states',
     '--update-baseline', '--update', '--run-visual', '--no-visual-fallback',
     '--locale-group', '--no-locale-group',
   ])
@@ -202,6 +207,8 @@ function parseArgs(argv: string[]): ParsedArgs {
         case '--no-typography': result.typography = false; break
         case '--probes': result.probes = true; break
         case '--no-probes': result.probes = false; break
+        case '--interaction-states': result.interactionStates = true; break
+        case '--no-interaction-states': result.interactionStates = false; break
         case '--update-baseline': result.updateBaseline = true; break
         case '--update': result.update = true; break
         case '--run-visual': result.runVisual = true; break
@@ -256,14 +263,188 @@ function parseArgs(argv: string[]): ParsedArgs {
   return result
 }
 
+const KNOWN_COMMAND_SET = new Set(Object.keys(COMMAND_ALLOWED_FLAGS))
+
+export interface CliFailurePreScan {
+  outDir: string
+  command: string
+  validCommand: boolean
+  rawCommandToken?: string
+}
+
+export function preScanCliArgv(argv: string[], cwd = process.cwd()): CliFailurePreScan {
+  let scannedOutDir: string | undefined
+  let rawCommandToken: string | undefined
+  let knownCommand: string | undefined
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i]
+    if (arg === '--out-dir') {
+      const next = argv[i + 1]
+      if (next && !next.startsWith('--')) {
+        scannedOutDir = next
+        i += 1
+      } else {
+        scannedOutDir = undefined
+      }
+      continue
+    }
+    if (arg.startsWith('--out-dir=')) {
+      const value = arg.slice('--out-dir='.length)
+      scannedOutDir = value && !value.startsWith('--') ? value : undefined
+      continue
+    }
+    if (arg === '--config') {
+      const next = argv[i + 1]
+      if (next && !next.startsWith('--')) i += 1
+      continue
+    }
+    if (arg.startsWith('--config=')) continue
+    if (arg.startsWith('-')) continue
+    if (!rawCommandToken) rawCommandToken = arg
+    if (!knownCommand && KNOWN_COMMAND_SET.has(arg)) knownCommand = arg
+  }
+  const validCommand = Boolean(knownCommand)
+  return {
+    outDir: path.resolve(cwd, scannedOutDir ?? '.slidecraft-qa'),
+    command: knownCommand ?? 'cli',
+    validCommand,
+    ...(rawCommandToken !== undefined ? { rawCommandToken } : {}),
+  }
+}
+
+function allowedFlagsHint(command: string | undefined): { suggestion: string; allowedFlags?: string[] } {
+  if (command && COMMAND_ALLOWED_FLAGS[command]) {
+    const allowedFlags = [...COMMAND_ALLOWED_FLAGS[command]]
+    return {
+      allowedFlags,
+      suggestion: `命令 ${command} 允许的 flag：${[...allowedFlags, '--help', '-h'].join('、')}。请修正参数后重跑，或运行 slidecraft-qa --help 查看用法。`,
+    }
+  }
+  return {
+    suggestion: `请先指定合法子命令（${Object.keys(COMMAND_ALLOWED_FLAGS).join('、')}）并查看对应允许 flag；运行 slidecraft-qa --help 查看完整参数说明。`,
+  }
+}
+
+function validateParsedArgs(parsed: ParsedArgs): string | undefined {
+  if (!parsed.command) return '缺少子命令。'
+  if (parsed.update && parsed.command !== 'snapshot') {
+    return `--update 仅用于 snapshot 命令；${parsed.command} 不支持该参数。`
+  }
+  if (parsed.updateBaseline && parsed.command !== 'probes' && parsed.command !== 'visual') {
+    return `--update-baseline 仅用于 probes 或 visual，${parsed.command} 绝不会改写基线。`
+  }
+  if ((parsed.command === 'snapshot' || parsed.command === 'verify-snapshot') && parsed.entry.length > 1) {
+    return `${parsed.command} 只接受单个 --entry。`
+  }
+
+  const allowedFlags = COMMAND_ALLOWED_FLAGS[parsed.command]
+  if (allowedFlags) {
+    for (const flag of parsed.flags) {
+      if (!allowedFlags.has(flag)) return `命令 ${parsed.command} 不支持参数 ${flag}。`
+    }
+  }
+
+  const slidesError = parsed.slides !== undefined ? validateSlidesListSyntax(parsed.slides) : undefined
+  if (slidesError) return slidesError
+
+  for (const [label, value] of [['--columns', parsed.columns], ['--rows', parsed.rows]] as const) {
+    if (value !== undefined && (!Number.isInteger(value) || value < 1 || value > 8)) {
+      return `${label} 必须是 1..8 的整数，收到：${value}`
+    }
+  }
+  const effectiveColumns = parsed.columns ?? 3
+  const effectiveRows = parsed.rows ?? 2
+  if (parsed.perSheet !== undefined && (!Number.isInteger(parsed.perSheet) || parsed.perSheet < 1 || parsed.perSheet > effectiveColumns * effectiveRows)) {
+    return `--per-sheet 必须是 1..${effectiveColumns * effectiveRows} 的整数（不超过 columns×rows），收到：${parsed.perSheet}`
+  }
+  if (parsed.thumbWidth !== undefined && (!Number.isInteger(parsed.thumbWidth) || parsed.thumbWidth < 160 || parsed.thumbWidth > 1920)) {
+    return `--thumb-width 必须是 160..1920 的整数，收到：${parsed.thumbWidth}`
+  }
+  if (parsed.quality !== undefined && (!Number.isFinite(parsed.quality) || parsed.quality < 1 || parsed.quality > 100)) {
+    return `--quality 必须在 1..100 之间，收到：${parsed.quality}`
+  }
+  if (parsed.tolerancePx !== undefined && (!Number.isFinite(parsed.tolerancePx) || parsed.tolerancePx < 0)) {
+    return `--tolerance 必须是非负有限数字，收到：${parsed.tolerancePx}`
+  }
+  if (parsed.settleTimeoutMs !== undefined && (!Number.isFinite(parsed.settleTimeoutMs) || parsed.settleTimeoutMs <= 0)) {
+    return `--settle-timeout 必须是 > 0 的有限数字，收到：${parsed.settleTimeoutMs}`
+  }
+  return undefined
+}
+
+async function writeCliFailureReport(args: {
+  argv: string[]
+  outDir: string
+  command: string
+  validCommand: boolean
+  rawCommandToken?: string
+  startedAtMs: number
+  exitCode: number
+  rule: 'cli-args-invalid' | 'qa-config-invalid'
+  originalError: string
+  suggestion: string
+  details?: Record<string, unknown>
+}): Promise<number> {
+  try {
+    const reporter = new QaReporter({
+      command: args.command,
+      outDir: args.outDir,
+      args: { argv: [...args.argv] },
+      options: { outDir: args.outDir },
+      writeCommandReport: args.validCommand,
+    })
+    reporter.startedAtMs = args.startedAtMs
+    reporter.phase = args.validCommand ? args.command : 'cli'
+    reporter.setMeta({
+      details: {
+        failureStage: args.rule === 'cli-args-invalid' ? 'cli-precheck' : 'config-load',
+        exitCode: args.exitCode,
+        ...(args.validCommand ? {} : { unrecognizedCommand: args.rawCommandToken ?? null }),
+        ...args.details,
+      },
+    })
+    reporter.addIssue({
+      severity: 'error',
+      rule: args.rule,
+      phase: reporter.phase,
+      message: args.originalError,
+      suggestion: args.suggestion,
+      details: { originalError: args.originalError, ...args.details },
+    }, { bypassRules: true })
+    const report = reporter.buildReport()
+    const reportPath = await reporter.write(report)
+    console.error(`[slidecraft-qa] 本轮失败报告已覆盖写入：${reportPath}（ok=${report.ok}, runId=${report.runId}）`)
+  } catch (writeError) {
+    console.error(`[slidecraft-qa] 失败报告写入异常（仍按原退出码返回）：${writeError instanceof Error ? writeError.message : String(writeError)}`)
+  }
+  return args.exitCode
+}
+
 export async function runCli(argv: string[] = process.argv.slice(2)): Promise<number> {
+  const startedAtMs = Date.now()
+  const cwd = process.cwd()
+  const preScan = preScanCliArgv(argv, cwd)
   let parsed: ParsedArgs
   try {
     parsed = parseArgs(argv)
   } catch (error) {
-    console.error(`[slidecraft-qa] 参数错误：${error instanceof Error ? error.message : String(error)}`)
+    const message = error instanceof Error ? error.message : String(error)
+    console.error(`[slidecraft-qa] 参数错误：${message}`)
     console.error('运行 slidecraft-qa --help 查看用法。')
-    return 2
+    const { suggestion, allowedFlags } = allowedFlagsHint(preScan.validCommand ? preScan.command : undefined)
+    return writeCliFailureReport({
+      argv,
+      outDir: preScan.outDir,
+      command: preScan.command,
+      validCommand: preScan.validCommand,
+      rawCommandToken: preScan.rawCommandToken,
+      startedAtMs,
+      exitCode: 2,
+      rule: 'cli-args-invalid',
+      originalError: message,
+      suggestion,
+      details: { ...(allowedFlags ? { allowedFlags } : {}) },
+    })
   }
 
   if (parsed.help || !parsed.command) {
@@ -271,65 +452,45 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<nu
     return parsed.help ? 0 : 1
   }
 
-  if (parsed.update && parsed.command !== 'snapshot') {
-    console.error(`[slidecraft-qa] 参数错误：--update 仅用于 snapshot 命令；${parsed.command} 不支持该参数。`)
-    return 2
-  }
-  if (parsed.updateBaseline && parsed.command !== 'probes' && parsed.command !== 'visual') {
-    console.error(`[slidecraft-qa] 参数错误：--update-baseline 仅用于 probes 或 visual，${parsed.command} 绝不会改写基线。`)
-    return 2
-  }
-  if ((parsed.command === 'snapshot' || parsed.command === 'verify-snapshot') && parsed.entry.length > 1) {
-    console.error(`[slidecraft-qa] 参数错误：${parsed.command} 只接受单个 --entry。`)
-    return 2
-  }
-
-  const allowedFlags = COMMAND_ALLOWED_FLAGS[parsed.command]
-  if (allowedFlags) {
-    for (const flag of parsed.flags) {
-      if (!allowedFlags.has(flag)) {
-        console.error(`[slidecraft-qa] 参数错误：命令 ${parsed.command} 不支持参数 ${flag}。`)
-        return 2
-      }
-    }
+  const precheckError = validateParsedArgs(parsed)
+  if (precheckError) {
+    console.error(`[slidecraft-qa] 参数错误：${precheckError}`)
+    const { suggestion, allowedFlags } = allowedFlagsHint(parsed.command)
+    const outDir = parsed.outDir && !parsed.outDir.startsWith('--') ? path.resolve(cwd, parsed.outDir) : preScan.outDir
+    return writeCliFailureReport({
+      argv,
+      outDir,
+      command: parsed.command,
+      validCommand: true,
+      rawCommandToken: preScan.rawCommandToken,
+      startedAtMs,
+      exitCode: 2,
+      rule: 'cli-args-invalid',
+      originalError: precheckError,
+      suggestion,
+      details: { ...(allowedFlags ? { allowedFlags } : {}) },
+    })
   }
 
-  const slidesError = parsed.slides !== undefined ? validateSlidesListSyntax(parsed.slides) : undefined
-  if (slidesError) {
-    console.error(`[slidecraft-qa] 参数错误：${slidesError}`)
-    return 2
-  }
-
-  for (const [label, value] of [['--columns', parsed.columns], ['--rows', parsed.rows], ['--per-sheet', parsed.perSheet]] as const) {
-    if (value !== undefined && (!Number.isInteger(value) || value < 1)) {
-      console.error(`[slidecraft-qa] 参数错误：${label} 必须是正整数，收到：${value}`)
-      return 2
-    }
-  }
-  if (parsed.thumbWidth !== undefined && (!Number.isInteger(parsed.thumbWidth) || parsed.thumbWidth < 160 || parsed.thumbWidth > 1920)) {
-    console.error(`[slidecraft-qa] 参数错误：--thumb-width 必须是 160..1920 的整数，收到：${parsed.thumbWidth}`)
-    return 2
-  }
-  if (parsed.quality !== undefined && (!Number.isFinite(parsed.quality) || parsed.quality < 1 || parsed.quality > 100)) {
-    console.error(`[slidecraft-qa] 参数错误：--quality 必须在 1..100 之间，收到：${parsed.quality}`)
-    return 2
-  }
-  if (parsed.tolerancePx !== undefined && (!Number.isFinite(parsed.tolerancePx) || parsed.tolerancePx < 0)) {
-    console.error(`[slidecraft-qa] 参数错误：--tolerance 必须是非负有限数字，收到：${parsed.tolerancePx}`)
-    return 2
-  }
-  if (parsed.settleTimeoutMs !== undefined && (!Number.isFinite(parsed.settleTimeoutMs) || parsed.settleTimeoutMs <= 0)) {
-    console.error(`[slidecraft-qa] 参数错误：--settle-timeout 必须是 > 0 的有限数字，收到：${parsed.settleTimeoutMs}`)
-    return 2
-  }
-
-  const cwd = process.cwd()
   let config: QaConfig = {}
   try {
     config = (await loadQaConfig({ cwd, configFile: parsed.configPath })).config
   } catch (error) {
-    console.error(`[slidecraft-qa] QA 配置加载失败：${error instanceof Error ? error.message : String(error)}`)
-    return 1
+    const message = error instanceof Error ? error.message : String(error)
+    console.error(`[slidecraft-qa] QA 配置加载失败：${message}`)
+    const outDir = parsed.outDir ? path.resolve(cwd, parsed.outDir) : preScan.outDir
+    return writeCliFailureReport({
+      argv,
+      outDir,
+      command: parsed.command,
+      validCommand: true,
+      startedAtMs,
+      exitCode: 1,
+      rule: 'qa-config-invalid',
+      originalError: message,
+      suggestion: '检查 --config 指定的 QA 配置文件是否存在、可加载且字段符合 schema（locales/rules 规则名与取值/settleTimeoutMs 等），或运行 slidecraft-qa --help 查看用法。',
+      details: { configPath: parsed.configPath ?? null },
+    })
   }
 
   switch (parsed.command) {
@@ -353,6 +514,7 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<nu
         reducedMotion: parsed.reducedMotion,
         typography: parsed.typography,
         probes: parsed.probes,
+        interactionStates: parsed.interactionStates,
         updateBaseline: parsed.updateBaseline,
         baselineFile: parsed.baselineFile,
         tolerancePx: parsed.tolerancePx,
@@ -459,8 +621,21 @@ export async function runCli(argv: string[] = process.argv.slice(2)): Promise<nu
       })
       return result.exitCode
     }
-    default:
-      console.error(`[slidecraft-qa] 未支持命令：${parsed.command}（目录：${path.resolve(cwd)}）`)
-      return 2
+    default: {
+      const message = `未支持命令：${parsed.command}（目录：${path.resolve(cwd)}）`
+      console.error(`[slidecraft-qa] ${message}`)
+      return writeCliFailureReport({
+        argv,
+        outDir: parsed.outDir ? path.resolve(cwd, parsed.outDir) : preScan.outDir,
+        command: 'cli',
+        validCommand: false,
+        rawCommandToken: parsed.command,
+        startedAtMs,
+        exitCode: 2,
+        rule: 'cli-args-invalid',
+        originalError: message,
+        suggestion: allowedFlagsHint(undefined).suggestion,
+      })
+    }
   }
 }

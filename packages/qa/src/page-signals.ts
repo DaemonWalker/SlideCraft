@@ -2,6 +2,7 @@ import type { Page } from 'playwright-core'
 
 export interface PageSignalDrain {
   pageErrors: string[]
+  pageErrorStacks: string[]
   consoleErrors: string[]
   overflowWarnings: string[]
   otherSlideCraftWarnings: string[]
@@ -15,6 +16,7 @@ export interface SignalCollectors {
 export function attachSignalCollectors(page: Page, options?: { warnings?: boolean }): SignalCollectors {
   const includeWarnings = options?.warnings !== false
   const pageErrors: string[] = []
+  const pageErrorStacks: string[] = []
   const consoleErrors: string[] = []
   const overflowWarnings: string[] = []
   const otherSlideCraftWarnings: string[] = []
@@ -25,6 +27,7 @@ export function attachSignalCollectors(page: Page, options?: { warnings?: boolea
 
   page.on('pageerror', (error) => {
     pageErrors.push(error.message)
+    pageErrorStacks.push(error.stack || error.message)
   })
   page.on('console', (msg) => {
     const text = msg.text()
@@ -40,6 +43,7 @@ export function attachSignalCollectors(page: Page, options?: { warnings?: boolea
     drain(): PageSignalDrain {
       const batch: PageSignalDrain = {
         pageErrors: pageErrors.slice(pageErrorCursor),
+        pageErrorStacks: pageErrorStacks.slice(pageErrorCursor),
         consoleErrors: consoleErrors.slice(consoleErrorCursor),
         overflowWarnings: overflowWarnings.slice(overflowCursor),
         otherSlideCraftWarnings: otherSlideCraftWarnings.slice(otherWarningCursor),

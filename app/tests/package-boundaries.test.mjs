@@ -495,7 +495,10 @@ test('真实课件 Vite 构建的 Rollup 模块图不含 showcase/QA，且只包
   }
 
   const ids = [...moduleIds].map(toPosix)
-  assert.ok(ids.some((id) => id.includes('/packages/core/src/App.vue')), '模块图应包含 packages/core 的 App.vue')
+  assert.ok(
+    ids.some((id) => id.includes('/packages/core/dist/index.js') || id.includes('/node_modules/@slidecraft/core/dist/index.js')),
+    '模块图应包含预构建的 @slidecraft/core dist 运行时入口',
+  )
   assert.ok(ids.some((id) => id.includes('/decks/demo/')), '模块图应包含外置 decks/demo 页面')
   assert.deepEqual(findForbiddenModules(ids, { isShowcaseMode: false }), [])
   assert.ok(!ids.some((id) => id.includes('/src/showcase/')), '普通构建不应包含任何 src/showcase 模块')

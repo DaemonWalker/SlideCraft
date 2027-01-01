@@ -35,7 +35,7 @@
 | Prop | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `title` | `string` | `''` | 可选卡片标题 |
-| `tone` | `SemanticTone`（`'default' \| 'accent' \| 'warning' \| 'success'`） | `'default'` | 视觉语义 |
+| `tone` | `SemanticTone`（`'default' \| 'accent' \| 'warning' \| 'success'`） | `'default'` | 视觉语义；内置 prop `validator` 校验，非法运行时值在 DEV 触发 Vue prop 警告 |
 
 使用默认插槽放置卡片正文。在[工程蓝图主题](../engineering-blueprint.md)下卡片固定为白底、1px 中性描边、无阴影，仅用语义色表达 `tone`。
 
@@ -44,7 +44,7 @@
 | Prop | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
 | `title` | `string` | `''` | 可选提示标题 |
-| `tone` | `Exclude<SemanticTone, 'default'>`（`'accent' \| 'warning' \| 'success'`） | `'accent'` | 提示语义（不含 `'default'`） |
+| `tone` | `Exclude<SemanticTone, 'default'>`（`'accent' \| 'warning' \| 'success'`） | `'accent'` | 提示语义（不含 `'default'`）；内置 prop `validator` 校验 |
 
 使用默认插槽放置提示正文，适合结论、注意事项和风险提示。在工程蓝图主题下，`Callout` 直接对应规范中的“结论条”：左侧 3px 标识线、`title` 作为 18px 短标签、正文使用主文字色并跟随主内容排列。
 
@@ -175,7 +175,7 @@ Slots：`input`、`transform`、`output`，分别覆盖对应段的默认 `CodeB
 
 | Prop | 类型 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `lines` | `DiffLine[]` | 必填 | 按显示顺序排列的差异行 |
+| `lines` | `string \| DiffLine[]` | 必填 | 直接传代码字符串，或传结构化差异行数组（数组元素运行时也容错接受字符串并归一化为 `{ content: item }`） |
 | `language` | `string` | `''` | 基础语法着色规则 |
 | `caption` | `string` | `''` | 文件路径或说明 |
 | `oldLabel` | `string` | `'Before'` | 旧版本标签 |
@@ -191,7 +191,23 @@ interface DiffLine {
 }
 ```
 
-省略 `type` 时按未修改的上下文行处理。
+省略 `type` 时按未修改的上下文行处理。`lines` 归一化规则：
+
+- 传字符串时按 `lines.replace(/\r\n/g, '\n').split('\n')` 拆行，每一行生成 `{ content }`（默认 `context`，不做 diff 增删推断，行首 `-`/`+` 只是普通文本；需要增删行颜色/行号时传结构化 `DiffLine[]`）。
+- 空字符串 `''` 固定归一化为 `[]`（不渲染空行）。
+- 数组中的字符串元素容错转换为 `{ content: item }`，对象元素沿用 `type`/`content`。
+- 传入非字符串且非数组的值（如数字或普通对象），或数组元素不是字符串/合法 `content` 对象时，抛出带 `[SlideCraft] CodeDiff lines ...` 说明的 `TypeError`，不会被静默吞掉；`content` 的 SSR 渲染烟测会以 `slide-render-failed` 提前拦截。
+
+```vue
+<CodeDiff lines={'const a = 1\nconst b = 2'} language="ts" caption="example.ts" />
+<CodeDiff
+  :lines="[{ type: 'removed', content: 'const scale = 1' }, { type: 'added', content: 'const scale = fit()' }]"
+  language="ts"
+  caption="viewport.ts"
+/>
+```
+
+蓝图字阶下代码正文为 `22px`，`caption`/`versions` 元信息字号已纳入蓝图 typography 预设例外。
 
 ### TerminalBlock
 

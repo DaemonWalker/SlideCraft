@@ -4,6 +4,7 @@ import { computed, useId, watch } from 'vue'
 import type { Component } from 'vue'
 import { useI18n } from '../../i18n'
 import { boundaryPoint } from './svgGeometry.ts'
+import { wrapNodeText } from './architectureText.ts'
 
 export type ArchitectureNodeKind = 'service' | 'client' | 'database' | 'cache' | 'queue' | 'external'
 
@@ -36,12 +37,14 @@ const props = withDefaults(defineProps<{
   ariaLabel?: string
   width?: number
   height?: number
+  wrap?: boolean
 }>(), {
   edges: () => [],
   caption: '',
   ariaLabel: '',
   width: 1200,
   height: 560,
+  wrap: true,
 })
 
 const { t } = useI18n()
@@ -57,14 +60,61 @@ const nodeIcons: Record<ArchitectureNodeIcon, Component> = {
 }
 
 const markerId = useId()
-const nodes = computed(() => props.nodes.map((node) => ({
-  ...node,
-  width: node.width ?? 190,
-  height: node.height ?? (node.icon ? 112 : 86),
-  kind: node.kind ?? 'service',
-  iconComponent: node.icon ? nodeIcons[node.icon] : undefined,
-})))
+const TITLE_LINE_HEIGHT = 24
+const DESC_LINE_HEIGHT = 20
+const TITLE_TO_DESC_GAP = 28
+
+const nodes = computed(() => props.nodes.map((node) => {
+  const nodeWidth = node.width ?? 190
+  const nodeHeight = node.height ?? (node.icon ? 112 : 86)
+  const iconComponent = node.icon ? nodeIcons[node.icon] : undefined
+  const maxTextWidth = Math.max(40, nodeWidth - 24)
+  const titleWrap = wrapNodeText(node.title, 20, maxTextWidth, 2, props.wrap)
+  const descriptionWrap = wrapNodeText(node.description ?? '', 14, maxTextWidth, 2, props.wrap)
+  const titleLines = titleWrap.lines
+  const descriptionLines = descriptionWrap.lines
+  const titleCount = titleLines.length
+  const descCount = descriptionLines.length
+  const boxTop = node.y - nodeHeight / 2
+  const boxBottom = node.y + nodeHeight / 2
+
+  let titleStartY: number
+  let descStartY: number
+  if (titleCount <= 1 && descCount <= 1) {
+    titleStartY = iconComponent ? node.y + (descCount ? 14 : 30) : node.y + (descCount ? -5 : 7)
+    descStartY = iconComponent ? node.y + 44 : node.y + 24
+  } else {
+    const span = (titleCount - 1) * TITLE_LINE_HEIGHT + (descCount > 0 ? (titleCount > 0 ? TITLE_TO_DESC_GAP : 0) + (descCount - 1) * DESC_LINE_HEIGHT : 0)
+    const regionTop = iconComponent ? boxTop + 52 : boxTop + 8
+    const regionBottom = boxBottom - 8
+    const regionHeight = regionBottom - regionTop
+    titleStartY = regionTop + Math.max(0, (regionHeight - (span + 20)) / 2) + 15
+    descStartY = titleStartY + (titleCount - 1) * TITLE_LINE_HEIGHT + (descCount > 0 ? (titleCount > 0 ? TITLE_TO_DESC_GAP : 0) : 0)
+  }
+
+  const lastBaseline = descCount > 0 ? descStartY + (descCount - 1) * DESC_LINE_HEIGHT : titleStartY + (titleCount - 1) * TITLE_LINE_HEIGHT
+  const textBottom = lastBaseline + 4
+  const textTop = titleStartY - 15
+  const minTextTop = iconComponent ? boxTop + 46 : boxTop + 2
+  const textBoundsExceeded = textBottom > boxBottom - 2 || textTop < minTextTop
+
+  return {
+    ...node,
+    width: nodeWidth,
+    height: nodeHeight,
+    kind: node.kind ?? 'service',
+    iconComponent,
+    titleLines,
+    descriptionLines,
+    textTruncated: titleWrap.truncated || descriptionWrap.truncated,
+    titleY: titleLines.map((_, index) => titleStartY + index * TITLE_LINE_HEIGHT),
+    descriptionY: descriptionLines.map((_, index) => descStartY + index * DESC_LINE_HEIGHT),
+    textBoundsExceeded,
+  }
+}))
 const nodeMap = computed(() => new Map(nodes.value.map((node) => [node.id, node])))
+const truncatedNodeIds = computed(() => nodes.value.filter((node) => node.textTruncated).map((node) => node.id))
+const truncatedNodeIdAttr = computed(() => truncatedNodeIds.value.length ? truncatedNodeIds.value.join(',') : undefined)
 
 const edges = computed(() => props.edges.flatMap((edge) => {
   const from = nodeMap.value.get(edge.from)
@@ -94,10 +144,15 @@ watch(() => props.nodes.map((node) => node.icon), (icons) => {
     }
   })
 }, { immediate: true })
+
+watch(() => nodes.value.filter((node) => node.textBoundsExceeded).map((node) => node.id), (ids) => {
+  if (!import.meta.env.DEV || !ids.length) return
+  console.warn(`[SlideCraft] ArchitectureDiagram 节点 ${ids.join('、')} 折行后的文字块高度大于当前节点可用文字区，建议调大 node.height 或 node.width（或缩短文案）。`)
+}, { immediate: true })
 </script>
 
 <template>
-  <figure class="architecture-diagram">
+  <figure class="architecture-diagram" :data-node-text-truncated="truncatedNodeIdAttr">
     <figcaption v-if="caption">{{ caption }}</figcaption>
     <svg
       :viewBox="`0 0 ${width} ${height}`"
@@ -139,18 +194,29 @@ watch(() => props.nodes.map((node) => node.icon), (icons) => {
           aria-hidden="true"
         />
         <text
+          v-if="node.titleLines.length"
           :x="node.x"
-          :y="node.iconComponent ? node.y + (node.description ? 14 : 30) : node.y + (node.description ? -5 : 7)"
+          :y="node.titleY[0]"
           class="architecture-diagram__node-title"
           text-anchor="middle"
-        >{{ node.title }}</text>
-        <text
-          v-if="node.description"
+        ><tspan
+          v-for="(line, lineIndex) in node.titleLines"
+          :key="lineIndex"
           :x="node.x"
-          :y="node.iconComponent ? node.y + 44 : node.y + 24"
+          :y="node.titleY[lineIndex]"
+        >{{ line }}</tspan></text>
+        <text
+          v-if="node.descriptionLines.length"
+          :x="node.x"
+          :y="node.descriptionY[0]"
           class="architecture-diagram__node-description"
           text-anchor="middle"
-        >{{ node.description }}</text>
+        ><tspan
+          v-for="(line, lineIndex) in node.descriptionLines"
+          :key="lineIndex"
+          :x="node.x"
+          :y="node.descriptionY[lineIndex]"
+        >{{ line }}</tspan></text>
       </g>
     </svg>
   </figure>
@@ -170,7 +236,7 @@ watch(() => props.nodes.map((node) => node.icon), (icons) => {
   border-bottom: 1px solid var(--panel-border);
   color: var(--panel-ink);
   background: var(--panel-caption-bg);
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 700;
 }
 
@@ -196,6 +262,7 @@ watch(() => props.nodes.map((node) => node.icon), (icons) => {
   fill: var(--panel-muted-ink);
   stroke: var(--diagram-label-halo);
   stroke-width: 7px;
+  letter-spacing: 0;
   paint-order: stroke;
   font-family: var(--font-code);
   font-size: 15px;
@@ -236,12 +303,14 @@ watch(() => props.nodes.map((node) => node.icon), (icons) => {
 
 .architecture-diagram__node-title {
   fill: var(--panel-ink);
+  letter-spacing: 0;
   font-size: 20px;
   font-weight: 700;
 }
 
 .architecture-diagram__node-description {
   fill: var(--panel-muted-ink);
+  letter-spacing: 0;
   font-size: 14px;
 }
 </style>

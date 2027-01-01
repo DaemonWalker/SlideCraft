@@ -25,7 +25,8 @@ test('§15-14 / 干净外部临时目录 npm install 后通过 file: 依赖运�
     })
     const pkgPath = path.join(tmp, 'package.json')
     const pkg = JSON.parse(await fs.readFile(pkgPath, 'utf8'))
-    const fileDep = (target) => `file:${toPosix(path.relative(tmp, target))}`
+    const tmpPhysical = fsSync.realpathSync(tmp)
+    const fileDep = (target) => `file:${toPosix(path.relative(tmpPhysical, target))}`
     pkg.dependencies['@slidecraft/core'] = fileDep(path.join(REPO_ROOT, 'packages', 'core'))
     pkg.devDependencies['@slidecraft/qa'] = fileDep(path.join(QA_ROOT))
     await fs.writeFile(pkgPath, JSON.stringify(pkg, null, 2), 'utf8')

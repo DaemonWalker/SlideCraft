@@ -193,6 +193,8 @@ interface ProcessStep extends StepItem {}
 | `items` | `TabPanelItem[]` | 必填 | 标签列表，`id` 必须唯一且与插槽名一致 |
 | `defaultActive` | `string` | `''` | 默认激活的标签 `id`；为空或无效时使用第一项 |
 | `ariaLabel` | `string` | `''` | 标签组的无障碍名称 |
+| `activeId` | `string` | 未传 | 受控激活标签 `id`，支持 `v-model:active-id`；未传时行为与原先完全一致（按 `defaultActive`／首项初始化与点击切换）。传入值不在 `items` 中时忽略该值、保持当前激活项 |
+| `tabGroupKey` | `string` | `''` | 同页多个 `TabPanel` 的显式分组键；演讲者双屏同步时以 `<slideId>:<tabGroupKey>` 作为 store 键。未传时按 `DeckSlide` 子树内组件挂载顺序自动分配 `'0'`、`'1'`…（按每棵 `DeckSlide` 子树独立计数，跨演讲者/观众窗口确定性一致，同页多个实例不串台） |
 
 ```ts
 interface TabPanelItem {
@@ -210,4 +212,8 @@ Slots：由 `items` 动态决定，例如 `javascript`、`typescript`。
 </TabPanel>
 ```
 
-标签使用原生按钮，支持 Tab 键聚焦以及 Enter、Space 激活，不占用幻灯片的方向键和 Home/End 翻页操作。非激活面板仅隐藏而不销毁，切换后保留内部状态。建议使用 2～4 个短标签，并分别检查每种面板内容的溢出情况。
+Events：`'update:activeId': [id: string]`（点击标签或受控／同步状态切换时发出，支持 `v-model:active-id`）。
+
+标签使用原生按钮，支持 Tab 键聚焦以及 Enter、Space 激活，不占用幻灯片的方向键和 Home/End 翻页操作。非激活面板仅隐藏而不销毁（`v-show`），切换后保留内部状态。建议使用 2～4 个短标签，并分别检查每种面板内容的溢出情况（也可跑 `visual --interaction-states` 自动巡检非激活 tab）。
+
+在 `DeckSlide` 内运行时，`TabPanel` 会把用户点击与受控 `activeId` 变化写入框架交互 store（无 provider 的孤立 SSR／展示站环境回退纯本地行为，不影响渲染）。演讲者模式下按 `<slideId>:<tabGroupKey>` 同步给观众；未传 `tabGroupKey` 时使用上述自动组序号，也可显式传稳定的 `tabGroupKey`（如 `"alpha"`）让键更可读。

@@ -28,6 +28,8 @@ jobs:
           cache-dependency-path: package-lock.json
       - name: Install workspace dependencies
         run: npm ci
+      - name: Build prebuilt package dists
+        run: npm run build:packages
       - name: Typecheck
         run: npm run typecheck
       - name: Run unit tests

@@ -24,7 +24,7 @@ export const myCourse = defineDeck({
 })
 ```
 
-页面组件放在 `slides/<id>/Slide.vue`，对应的 `slides/<id>/index.ts` 用 `defineSlide` 定义 `id`、`component` 和按语言聚合的 `content`（基础语言包含 `title`、`section`）。页面内用 `useSlideI18n()` 的 `t('title')`、`t('subtitle')` 等相对路径取词，见[课件制作](authoring.md)。
+新建页面组件首选放在 `slides/<id>/<PageName>Slide.vue`（与 `templates/slides/` 命名一致；`decks/blueprint` 现存页面为旧式 `slides/<id>/Slide.vue`，均显式导入了 `Slide`），对应的 `slides/<id>/index.ts` 用 `defineSlide` 定义 `id`、`component` 和按语言聚合的 `content`（基础语言包含 `title`、`section`）。页面内用 `useSlideI18n()` 的 `t('title')`、`t('subtitle')` 等相对路径取词，见[课件制作](authoring.md)。
 
 - `DeckDefinition.theme` 的可选类型为 `DeckTheme = 'default' | 'engineering-blueprint'`（从 `core/types.ts` 导出），省略时等价于 `'default'`。
 - 主题由框架统一应用到普通演示画布、演讲者视图的当前页／下一页预览、观众副屏画布：三条路径都把 `deck.theme` 传给 `SlideViewport`，最终渲染为 `.slide-canvas[data-theme='...']` 属性；三条路径渲染页面都经过 `DeckSlide`。
@@ -106,11 +106,11 @@ export default {
 }
 ```
 
-也可以从 `@slidecraft/qa` 导入 `engineeringBlueprintTypographyProfile`（仅 Node/QA 脚本使用）查看参数。预设规则为 `allowedFontWeights: [400, 600, 700, 800]`、`minFontSize: 20`、`severity: 'error'`；开启后 `visual` 追加 `phase: 'typography'` pass，也可在 `slidecraft.qa.config.ts` 中继续追加自定义 `exceptions`。
+也可以从 `@slidecraft/qa` 导入 `engineeringBlueprintTypographyProfile`（仅 Node/QA 脚本使用）查看参数。预设规则为 `allowedFontWeights: [400, 600, 700, 800]`、`minFontSize: 20`、`severity: 'error'`；开启后 `visual` 追加 `phase: 'typography'` pass，也可在 `slidecraft.qa.config.ts` 中继续追加自定义 `exceptions`。预设例外按类别覆盖：官方组件的 HTML 元信息（caption、版本/格式标签、文件大小、时间/分组标签等）与 SVG 内部几何标签（图注、消息标签、参与者副标题、边标签、节点次级说明、步骤编号/描述等），正文与代码正文保持 ≥20px（蓝图 `CodeBlock`/`CodeDiff` 代码区为 22px）。
 
-- **预设 `exceptions` 完整清单**（与 `packages/qa/src/typography.ts` 当前代码一致，共 16 项）：`.slide__eyebrow`、`.slide__duration`、`.slide__footer`、`.title-layout__eyebrow`、`.tag-list`、`.callout strong`、`.metric__label`、`.process-layout__number`、`.bp-number`、`.code-block__caption`、`.architecture-diagram figcaption`、`.sequence-diagram figcaption`、`.cycle-diagram__figure figcaption`、`.sequence-diagram__message-label`、`.architecture-diagram__node-description`、`[data-font-size-exception]`。
-- **自定义编号/短标签**：课件另有的 18px 编号或短标签（如 `.outline-index`、`.arch-notes__index`）给元素加 `data-font-size-exception` 属性即可，不必把业务 class 写进通用规则。例外匹配使用 `el.closest(selector)`，因此命中例外容器内部的文字也视为例外；例外只豁免 `minFontSize`（若另行配置了 `exceptionMinFontSize` 则仍需满足该下限），**例外内部仍检查 `allowedFontWeights` 字重白名单**。
-- **组件内置 SVG 特例**：`ArchitectureDiagram` 节点内的固定次级说明 `.architecture-diagram__node-description` 为组件固化的 `14px / 400` 图形内部标签，放大到 18px 会撑破节点，因此这一内部类被列入预设例外（同时 `.sequence-diagram__message-label` 也按预设例外豁免 20px 下限）。普通正文、自定义 HTML/SVG 文字不放宽 20px 下限：§4.2 的 `.bp-svg-text` 为 `22px / 600` 可直接通过字重与字号检查，而 `.bp-svg-subtext` 固定为 `18px / 400` 且**不在**上述 `exceptions` 中——开启本 profile 时若使用 `.bp-svg-subtext`，需给对应元素加 `data-font-size-exception` 属性（或在课件的 `typography.exceptions` 追加选择器），否则 18px 会报 `typography-font-size`。
+- **预设 `exceptions` 完整清单**（与 `packages/qa/src/typography.ts` 当前代码一致，共 37 项）：.slide__eyebrow、.slide__duration、.slide__footer、.title-layout__eyebrow、.tag-list、.callout strong、.metric__label、.process-layout__number、.bp-number、.code-block__caption、.code-diff__caption、.code-diff__versions、.terminal-block__header、.terminal-block__exit、.config-block__header、.config-block__secret、.request-response__caption、.http-panel__label、.http-panel__method、.http-panel__duration、.http-panel__section h3、.attachment-download__meta、.image-figure__caption、.timeline__meta、.example-flow__unified-heading、.architecture-diagram figcaption、.sequence-diagram figcaption、.cycle-diagram__figure figcaption、.cycle-diagram__truncation、.sequence-diagram__message-label、.sequence-diagram__participant-subtitle、.architecture-diagram__edge-label、.architecture-diagram__node-description、.cycle-diagram__number、.cycle-diagram__description、.bp-svg-subtext、[data-font-size-exception]。
+- **例外只豁免字号、绝不豁免字重**：例外匹配使用 `el.closest(selector)`，命中例外容器内部的文字也视为例外。例外内部**仍检查 `allowedFontWeights` 字重白名单 `[400, 600, 700, 800]`**，不得因放进例外而使用 500/650/900 等字重。`exceptionMinFontSize` 只作用于字号下限（不豁免字重），且**一旦设置就对全部例外生效**（包含预设 37 项例外和自定义 `exceptions`），因此官方组件的 14–18px 图形标签/caption 若被 `exceptionMinFontSize: 18` 一类配置覆盖会再次报 `typography-font-size`——除非确认所有例外字号都达标，否则不要设置 `exceptionMinFontSize`。
+- **自定义元信息标签与屏幕阅读器文本**：课件自有的 18px 编号或短标签（如 `.outline-index`、`.arch-notes__index`）可给元素加 `data-font-size-exception`（已在预设例外内）或在 `typography.exceptions` 追加具体 class，不必把业务 class 写进通用预设。组件内视觉隐藏的 `.typewriter-text__sr-only` / `.step-reveal__sr-only`（`clip: rect(0,0,0,0)` 的 1×1 屏读专用文本）由扫描器按不可见元素跳过，无需手写例外。
 
 ### 2.4 面板与图形语义变量接口（`--panel-*` / `--diagram-*`）
 
@@ -229,13 +229,13 @@ const { t } = useSlideI18n()
 | `.bp-svg-box` | SVG 矩形节点：中性灰底、灰描边 |
 | `.bp-svg-box--primary` / `.bp-svg-box--tool` / `.bp-svg-box--risk` | SVG 矩形节点变体：主蓝节点／青绿工具节点／注意橙风险节点（圆角建议 `rx="16"`） |
 | `.bp-svg-edge` / `.bp-svg-edge--return` | SVG 连线：中性色实线箭头／中性色虚线返回线（自行在 `<defs>` 配置 `marker-end` 箭头） |
-| `.bp-svg-text` / `.bp-svg-subtext` | SVG 文字：22px 600 墨色标题／18px 次级说明，`font-family: inherit` 继承框架字体（注意：`.bp-svg-subtext` 为 18px 且不在预设 typography `exceptions` 中，开启蓝图字阶 profile 时需配合 `data-font-size-exception` 使用，见 §2.3） |
+| `.bp-svg-text` / `.bp-svg-subtext` | SVG 文字：22px 600 墨色标题／18px 次级说明，`font-family: inherit` 继承框架字体（`.bp-svg-text` 为 22px 正文级，`.bp-svg-subtext` 为 18px SVG 次级说明、已列入预设 typography `exceptions`，仅豁免字号不豁免字重，见 §2.3） |
 
 图标统一使用 `@lucide/vue`，同一页不混用 Emoji 或另一套图标风格。
 
 ## 5. 页面骨架与示例页对照
 
-创建课件时按内容选择骨架，不要每页套同一个模板。下表中的骨架都可以在 `decks/blueprint/slides/<id>/` 中找到可直接参考的完整页面（组件为 `Slide.vue`，对应文案与同页 `index.ts` 的 `content`）：
+创建课件时按内容选择骨架，不要每页套同一个模板。下表中的骨架都可以在 `decks/blueprint/slides/<id>/` 中找到可直接参考的完整现存页面（现存组件文件名为 `Slide.vue`，已显式导入 `Slide`；新建页面请复制为 `<PageName>Slide.vue` 命名，对应文案放同页 `index.ts` 的 `content`）：
 
 | 骨架 | 组合方式 | 示例文件（`slides/` 下） |
 | --- | --- | --- |

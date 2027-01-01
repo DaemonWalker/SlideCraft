@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import type { PageCheckResult, QaConfig, QaIssue, QaReport, RuleSetting, Severity } from './types.ts'
+import { randomUUID } from 'node:crypto'
+import type { PageCheckResult, QaConfig, QaIssue, QaReport, QaReportCoverage, RuleSetting, Severity } from './types.ts'
+import { strictRules } from './presets.ts'
 
 export interface ReporterOptions {
   command: string
@@ -9,10 +11,11 @@ export interface ReporterOptions {
   options?: Record<string, unknown>
   locales?: string[]
   config?: QaConfig
+  writeCommandReport?: boolean
 }
 
 export interface IssueInput {
-  severity?: Severity
+  severity?: RuleSetting
   rule: string
   phase: string
   message: string
@@ -30,14 +33,29 @@ export interface IssueInput {
 
 const SEVERITIES: Severity[] = ['error', 'warning', 'info']
 
+async function writeFileAtomic(targetPath: string, content: string): Promise<void> {
+  const tmpPath = `${targetPath}.${process.pid}.tmp`
+  try {
+    await fs.writeFile(tmpPath, content, 'utf8')
+    await fs.rename(tmpPath, targetPath)
+  } catch (error) {
+    await fs.rm(tmpPath, { force: true }).catch(() => undefined)
+    throw error
+  }
+}
+
 export class QaReporter {
   command: string
   outDir: string
   config: QaConfig
   startedAtMs: number
+  runId: string
+  phase: string
   issues: QaIssue[] = []
   pages: PageCheckResult[] = []
+  coverage?: QaReportCoverage
   locales: string[]
+  writeCommandReport: boolean
   meta: Pick<QaReport, 'baseUrl' | 'serverUrl' | 'serverPort' | 'htmlPath' | 'details'> & Record<string, unknown>
   private writePromise: Promise<string> | null = null
   private interrupted = false
@@ -47,7 +65,10 @@ export class QaReporter {
     this.outDir = path.resolve(opts.outDir)
     this.config = opts.config ?? {}
     this.startedAtMs = Date.now()
+    this.runId = randomUUID()
+    this.phase = opts.command
     this.locales = opts.locales ?? []
+    this.writeCommandReport = opts.writeCommandReport !== false
     this.meta = {}
     this.args = opts.args ?? {}
     this.options = opts.options ?? {}
@@ -60,17 +81,23 @@ export class QaReporter {
     Object.assign(this.meta, patch)
   }
 
-  resolveSeverity(rule: string, fallback: Severity): Severity | null {
+  resolveSeverity(rule: string, fallback: RuleSetting = 'error'): Severity | null {
     const setting: RuleSetting | undefined = this.config.rules?.[rule]
     if (setting === 'off') return null
     if (setting && SEVERITIES.includes(setting as Severity)) return setting as Severity
+    if (this.config.preset === 'strict' && Object.hasOwn(strictRules, rule)) {
+      const presetSetting = strictRules[rule as keyof typeof strictRules] as RuleSetting
+      if (presetSetting === 'off') return null
+      return presetSetting
+    }
+    if (fallback === 'off') return null
     return fallback
   }
 
   // bypassRules 用于配置错误、前置失败、清理失败与中断等不可被 rules.off 屏蔽的诊断；此时保留 input.severity（默认 error）。
   addIssue(input: IssueInput, options?: { bypassRules?: boolean }): QaIssue | null {
     const severity = options?.bypassRules
-      ? (input.severity ?? 'error')
+      ? (input.severity && input.severity !== 'off' ? input.severity : 'error')
       : this.resolveSeverity(input.rule, input.severity ?? 'error')
     if (!severity) return null
     const pageId = input.pageId ?? input.slideId
@@ -110,9 +137,10 @@ export class QaReporter {
     const errors = this.issues.filter((i) => i.severity === 'error').length
     const warnings = this.issues.filter((i) => i.severity === 'warning').length
     const infos = this.issues.filter((i) => i.severity === 'info').length
-    return {
+    const report: QaReport = {
       ok: errors === 0 && !this.interrupted,
       command: this.command,
+      runId: this.runId,
       startedAt: new Date(this.startedAtMs).toISOString(),
       finishedAt: new Date(finishedAtMs).toISOString(),
       durationMs: finishedAtMs - this.startedAtMs,
@@ -130,6 +158,15 @@ export class QaReporter {
       pages: this.pages,
       ...this.meta,
     }
+    if (this.coverage) {
+      report.coverage = {
+        ...this.coverage,
+        ...(this.coverage.targetSlides ? { targetSlides: [...this.coverage.targetSlides] } : {}),
+        ...(this.coverage.testedByLocale ? { testedByLocale: { ...this.coverage.testedByLocale } } : {}),
+        ...(this.coverage.skippedByLocale ? { skippedByLocale: { ...this.coverage.skippedByLocale } } : {}),
+      }
+    }
+    return report
   }
 
   async write(report?: QaReport): Promise<string> {
@@ -138,9 +175,17 @@ export class QaReporter {
       const reportToWrite = report ?? this.buildReport()
       await fs.mkdir(this.outDir, { recursive: true })
       const reportPath = path.join(this.outDir, 'report.json')
-      const json = JSON.stringify(reportToWrite, null, 2)
-      await fs.writeFile(reportPath, json, 'utf8')
-      await fs.writeFile(path.join(this.outDir, `${this.command}-report.json`), json, 'utf8').catch(() => undefined)
+      if (this.writeCommandReport) {
+        const commandReportPath = path.join(this.outDir, `${this.command}-report.json`)
+        try {
+          await writeFileAtomic(commandReportPath, JSON.stringify(reportToWrite, null, 2))
+        } catch (error) {
+          const reason = error instanceof Error ? error.message : String(error)
+          reportToWrite.details = { ...(reportToWrite.details ?? {}), commandReportWriteError: reason }
+          console.warn(`[slidecraft-qa] 写入 ${commandReportPath} 失败（不影响 report.json 落盘）：${reason}`)
+        }
+      }
+      await writeFileAtomic(reportPath, JSON.stringify(reportToWrite, null, 2))
       return reportPath
     })()
     try {

@@ -139,7 +139,7 @@ const responseHeaders = computed(() => Object.entries(props.response?.headers ??
   display: block;
   margin-bottom: 10px;
   color: var(--ink-muted);
-  font-size: 14px;
+  font-size: 18px;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -155,7 +155,7 @@ const responseHeaders = computed(() => Object.entries(props.response?.headers ??
 .http-panel__endpoint code {
   min-width: 0;
   color: var(--ink);
-  font-size: 19px;
+  font-size: 20px;
   overflow-wrap: anywhere;
 }
 
@@ -166,7 +166,7 @@ const responseHeaders = computed(() => Object.entries(props.response?.headers ??
   color: var(--on-dark);
   background: var(--accent);
   font-family: var(--font-code);
-  font-size: 15px;
+  font-size: 18px;
 }
 
 .http-panel__method--post { background: var(--success); }
@@ -177,7 +177,7 @@ const responseHeaders = computed(() => Object.entries(props.response?.headers ??
 .http-panel__header p {
   margin-top: 10px;
   color: var(--ink-muted);
-  font-size: 16px;
+  font-size: 20px;
 }
 
 .http-panel__response-line {
@@ -189,7 +189,7 @@ const responseHeaders = computed(() => Object.entries(props.response?.headers ??
 .http-panel__duration {
   color: var(--ink-muted);
   font-family: var(--font-code);
-  font-size: 14px;
+  font-size: 18px;
 }
 
 .http-panel__status {
@@ -205,7 +205,7 @@ const responseHeaders = computed(() => Object.entries(props.response?.headers ??
 
 .http-panel__status--success strong { color: var(--success); }
 .http-panel__status--error strong { color: var(--danger); }
-.http-panel__status span { color: var(--ink-muted); font-size: 16px; }
+.http-panel__status span { color: var(--ink-muted); font-size: 20px; }
 
 .http-panel__section {
   padding: 16px 24px 20px;
@@ -219,7 +219,7 @@ const responseHeaders = computed(() => Object.entries(props.response?.headers ??
   margin-bottom: 9px;
   color: var(--ink-muted);
   font-family: var(--font-code);
-  font-size: 13px;
+  font-size: 18px;
   font-weight: 600;
   text-transform: uppercase;
 }
@@ -229,7 +229,7 @@ const responseHeaders = computed(() => Object.entries(props.response?.headers ??
   grid-template-columns: max-content minmax(0, 1fr);
   gap: 5px 16px;
   font-family: var(--font-code);
-  font-size: 14px;
+  font-size: 20px;
   line-height: 1.5;
 }
 
@@ -243,7 +243,7 @@ const responseHeaders = computed(() => Object.entries(props.response?.headers ??
   border-radius: var(--radius-control);
   color: var(--on-dark);
   background: var(--surface-dark);
-  font-size: 15px;
+  font-size: 20px;
   line-height: 1.55;
   white-space: pre-wrap;
   word-break: break-word;

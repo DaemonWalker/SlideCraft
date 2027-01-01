@@ -47,7 +47,7 @@ withDefaults(defineProps<{ items?: TimelineItem[] }>(), { items: () => [] })
   margin-bottom: 12px;
   color: var(--accent-on-dark);
   font-family: var(--font-code);
-  font-size: 16px;
+  font-size: 18px;
 }
 
 .timeline strong {
@@ -60,7 +60,7 @@ withDefaults(defineProps<{ items?: TimelineItem[] }>(), { items: () => [] })
   max-width: 320px;
   margin-top: 12px;
   color: var(--on-dark-muted);
-  font-size: 19px;
+  font-size: 20px;
   line-height: 1.6;
 }
 </style>

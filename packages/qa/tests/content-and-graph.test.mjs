@@ -260,7 +260,7 @@ test('QA 配置 slidecraft.qa.config.ts：locales 覆盖、规则 severity 升�
   }
 })
 
-test('无 .qa/node_modules 外部绝对路径 createRequire 依赖，core 无 QA 依赖', () => {
+test('createRequire 仅收敛在 resolve-peer.ts，无 .qa/node_modules 外部绝对路径依赖，core 无 QA 依赖', () => {
   const qaSources = []
   const walk = (dir) => {
     for (const entry of fsSync.readdirSync(dir, { withFileTypes: true })) {
@@ -272,7 +272,11 @@ test('无 .qa/node_modules 外部绝对路径 createRequire 依赖，core 无 QA
   walk(path.join(QA_ROOT, 'src'))
   for (const file of qaSources) {
     const src = fsSync.readFileSync(file, 'utf8')
-    assert.ok(!src.includes('createRequire'), `${file} 不应使用 createRequire`)
+    if (path.basename(file) === 'resolve-peer.ts') {
+      assert.ok(src.includes('createRequire'), 'resolve-peer.ts 应承担消费方 peer 解析的 createRequire')
+    } else {
+      assert.ok(!src.includes('createRequire'), `${file} 不应使用 createRequire`)
+    }
     assert.ok(!src.includes('.qa/node_modules'), `${file} 不应引用 .qa/node_modules`)
   }
   const corePkg = JSON.parse(fsSync.readFileSync(path.join(REPO_ROOT, 'packages/core/package.json'), 'utf8'))

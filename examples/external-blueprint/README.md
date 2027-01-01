@@ -5,6 +5,7 @@
 - **刻意不加入**根 `package.json` 的 `workspaces`（根 workspaces 仍为 `app`、`packages/*`、`decks/*`），拥有独立的 `package.json`、`package-lock.json`、`node_modules`、`.npmrc`、`vite.config.ts`、`tsconfig.json`、`AGENTS.md` 与 `slidecraft.qa.config.ts`。
 - 仓库内 `decks/blueprint` 保留用于开发入口 `?deck=blueprint` 与展示站预览，不受影响；本目录的 `src/deck/slides/`、`src/deck/messages.ts` 与页序、`content`、`messages`、`theme`、`locales` 经自动化测试与原 `decks/blueprint` 逐项 `deepEqual` 核对完全一致。
 - 页面组件、`defineSlide` / `defineDeck` / `createSlideCraftApp` / `useSlideI18n` 一律只从 `@slidecraft/core` 公共入口导入；图标 `@lucide/vue` 在自身 `dependencies` 显式声明；构建辅助从 `@slidecraft/core/vite` 导入，模块图守卫从 `@slidecraft/qa/module-graph` 导入（只存在于 Node 构建配置中）。
+- 自 `0.2.0` 起上游 core 与 QA 均以预构建 `dist` 分发：本目录 `tsconfig.json` 已移除 `allowImportingTsExtensions`（普通 `tsc` 引用 core 类型也可编译），QA CLI 通过预编译 `dist` 运行。`file:` 安装仍是软链（realpath 指回上游包目录），保留 `resolve.dedupe: ['vue']`；上游修改 `src` 后需先在上游根执行 `npm run build:packages` 刷新 `dist` 再在本目录跑检查。正式分发可用上游 `npm pack` 产出的 `.tgz` 安装（装进 `node_modules` 为真实目录）。
 
 ## 快速开始与标准 scripts
 

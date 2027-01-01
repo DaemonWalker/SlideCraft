@@ -54,6 +54,6 @@ withDefaults(defineProps<{
   color: var(--accent);
   font-family: var(--font-code);
   font-size: 19px;
-  font-weight: 650;
+  font-weight: 700;
 }
 </style>

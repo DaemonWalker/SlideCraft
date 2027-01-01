@@ -48,7 +48,20 @@ export function useSlideI18n() {
     return interpolateMessage(value, params)
   }
 
-  const tm = <T>(path: string): T => resolve(path) as T
+  const tm = <T>(path: string): T => {
+    const value = resolve(path)
+    if ((value === undefined || value === null) && import.meta.env.DEV) {
+      const warningKey = `tm:${locale.value}:${path}`
+      if (!warnedKeys.has(warningKey)) {
+        warnedKeys.add(warningKey)
+        console.warn(
+          `[SlideCraft] 页面 ${context.deckId}/${context.slideId} 在语言 ${locale.value} 与 defaultLocale `
+          + `${context.defaultLocale} 下均缺少字段 "${path}"（tm）。`,
+        )
+      }
+    }
+    return value as T
+  }
 
   return { t, tm }
 }

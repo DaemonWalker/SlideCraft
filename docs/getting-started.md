@@ -65,8 +65,9 @@ npm run dev
 
 ### 控制、同步、刷新与退出
 
-- 会话期间演讲者弹窗 URL 带有 `presenter=1&session=<id>`（同时保留 `?deck=...` 等参数和 `#/页码` Hash）。在演讲者窗口翻页或切换语言，观众窗口以收到的 `state` 消息（页码与语言）为准；观众窗口里的本地翻页快捷键和地址栏 Hash 改动不会改页（`hashchange` 会用 `replaceState` 拉回当前页 Hash）。
-- 当前页讲述时间按幻灯片 `id` 累计：离开后暂停，返回时从上次时长继续（系统时钟回拨的负差值按 0 计；不足 1 小时显示 `MM:SS`，满 1 小时显示 `HH:MM:SS`）。页面组件内部的逐步显现、图片预览等局部状态不同步。
+- 会话期间演讲者弹窗 URL 带有 `presenter=1&session=<id>`（同时保留 `?deck=...` 等参数和 `#/页码` Hash）。在演讲者窗口翻页或切换语言，观众窗口以收到的 `state` 消息（页码与语言）为准，同时同步 `steps`（`StepReveal` 步进，按 `slideId` 隔离）、`activeTabs`（`TabPanel` 激活项，键为 `<slideId>:<tabGroupKey>`）和 `preview`（图片预览 `{ slideId, src } | null` 与 `previewSeq`）；观众窗口里的本地翻页快捷键和地址栏 Hash 改动不会改页（`hashchange` 会用 `replaceState` 拉回当前页 Hash），也不反向驱动演讲者。`state` 新字段均为可选、向后兼容旧发送方，hash 格式 `#/n` 不变。
+- **步进、页签与预览同步细则**：观众本地点击页签在演讲者未改该项时不会被周期状态覆盖（`steps`/`activeTabs` 按值比较去重下发）；观众本地按 Esc 关闭图片预览只关本端，直到演讲者下一次改变预览（`previewSeq` 递增，含 `preview: null` 关闭）才再次应用。`TabPanel` 也可传受控 `activeId`（支持 `v-model:active-id`）和显式 `tabGroupKey` 便于同页多实例区分；`StepReveal` 支持受控 `activeStep`（`v-model:active-step`），在减少动态效果（`prefers-reduced-motion`）下仍默认全展开。
+- 当前页讲述时间按幻灯片 `id` 累计：离开后暂停，返回时从上次时长继续（系统时钟回拨的负差值按 0 计；不足 1 小时显示 `MM:SS`，满 1 小时显示 `HH:MM:SS`）。
 - **心跳与指示灯**：演讲者每 1.5s 向观众发心跳，观众每 2s 向演讲者发心跳，双方每 1s 轮询一次存活状态；心跳只刷新对端最近可见时间，不回发消息。初始握手超时仍为 8s（超时走启动失败回滚并提示）。演讲者超过 8s 未收到观众消息只把连接指示灯置灰（`audienceConnected = false`），不关闭自身窗口，可继续单机演讲。
 - **刷新演讲者弹窗**：URL 中的 `presenter`/`session` 参数仍在，刷新后自动恢复 presenter 角色，用同一 `sessionId` 重新建 channel、发送 `presenter-ready` 并重新握手同步状态；观众保持观众视图和全屏，不会退回普通演示，也不弹启动失败提示。
 - **刷新或关闭观众主窗口**：观众主窗口 URL 本身没有 `presenter` 参数，刷新后回到 `normal` 普通演示。若只是直接刷新或强杀主窗口而未走主动退出，演讲者弹窗可能暂时残留，但会在超过 8s 收不到观众心跳后熄灭连接指示灯并继续单机运行，不会一直无限重连或强关窗口。

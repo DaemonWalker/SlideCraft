@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { ChevronLeft, ChevronRight } from '@lucide/vue'
-import { computed, onActivated, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, inject, onActivated, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useReducedMotion } from '../../core/useReducedMotion'
 import { useI18n } from '../../i18n'
+import { slideContextKey } from '../../runtime/slideContext'
+import {
+  clampStepValue,
+  resolveStepRevealViewState,
+  slideInteractionKey,
+} from '../../runtime/slideInteraction'
 import type { StepItem } from '../types'
 
 export interface StepRevealStep extends StepItem {}
@@ -35,22 +41,33 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 const { prefersReducedMotion } = useReducedMotion()
+const slideContext = inject(slideContextKey, null)
+const interactionStore = inject(slideInteractionKey, null)
 
-const clampStep = (value: number) => {
-  if (!Number.isFinite(value)) return 0
-  return Math.min(Math.max(Math.trunc(value), 0), props.steps.length)
-}
+const clampStep = (value: number) => clampStepValue(value, props.steps.length)
+const currentSlideStep = () => (
+  slideContext?.slideId && interactionStore ? interactionStore.steps[slideContext.slideId] : undefined
+)
 
 const initialStep = clampStep(props.activeStep)
 const currentStep = ref(initialStep)
-const isInteractive = computed(() => !prefersReducedMotion.value)
-const isComplete = computed(() => !isInteractive.value || currentStep.value >= props.steps.length)
-const currentIndex = computed(() => (isInteractive.value ? currentStep.value - 1 : -1))
+const viewState = computed(() => resolveStepRevealViewState(currentStep.value, props.steps.length, prefersReducedMotion.value))
+const isInteractive = computed(() => viewState.value.isInteractive)
+const isComplete = computed(() => viewState.value.isComplete)
+const currentIndex = computed(() => viewState.value.currentIndex)
+
+const writeStoreStep = (target: number) => {
+  if (slideContext?.slideId && interactionStore) interactionStore.setStep(slideContext.slideId, target)
+}
 
 const setStep = (value: number, direction: 'forward' | 'backward', notify = true) => {
   const target = clampStep(value)
-  if (target === currentStep.value) return false
+  if (target === currentStep.value) {
+    writeStoreStep(target)
+    return false
+  }
   currentStep.value = target
+  writeStoreStep(target)
   if (notify) {
     emit('update:activeStep', target)
     emit('change', { step: target, direction })
@@ -102,6 +119,15 @@ const onKeydown = (event: KeyboardEvent) => {
 
 watch(() => props.activeStep, (value) => {
   currentStep.value = clampStep(value)
+  writeStoreStep(currentStep.value)
+})
+
+watch(currentSlideStep, (value) => {
+  if (typeof value !== 'number') return
+  const target = clampStep(value)
+  if (target === currentStep.value) return
+  currentStep.value = target
+  emit('update:activeStep', target)
 })
 
 watch(() => props.steps.length, () => {
@@ -197,7 +223,7 @@ defineExpose({ next: nextStep, previous: previousStep, reset })
 .step-reveal__before {
   color: var(--panel-ink);
   font-size: 24px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.45;
 }
 
@@ -242,7 +268,7 @@ defineExpose({ next: nextStep, previous: previousStep, reset })
   color: var(--panel-on-accent);
   background: var(--panel-accent);
   font-family: var(--font-code);
-  font-size: 15px;
+  font-size: 18px;
   font-weight: 700;
   line-height: 1.6;
 }
@@ -261,7 +287,7 @@ defineExpose({ next: nextStep, previous: previousStep, reset })
 .step-reveal__description {
   margin-top: 6px;
   color: var(--panel-muted-ink);
-  font-size: 19px;
+  font-size: 20px;
   line-height: 1.5;
 }
 
@@ -304,7 +330,7 @@ defineExpose({ next: nextStep, previous: previousStep, reset })
   border-radius: var(--radius-control);
   color: var(--panel-ink);
   background: var(--panel-bg);
-  font-size: 17px;
+  font-size: 20px;
   font-weight: 600;
 }
 
@@ -329,7 +355,7 @@ defineExpose({ next: nextStep, previous: previousStep, reset })
   min-width: 64px;
   color: var(--panel-muted-ink);
   font-family: var(--font-code);
-  font-size: 16px;
+  font-size: 18px;
   text-align: center;
 }
 

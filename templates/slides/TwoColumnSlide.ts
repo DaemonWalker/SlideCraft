@@ -16,7 +16,7 @@ export default defineSlide({
       ],
       rightCards: [
         { title: '公共组件组合', body: '复用布局与内容组件，保持统一字阶。' },
-        { title: '按页聚合内容', body: 'Slide.vue 与同目录 index.ts 就近维护。' },
+        { title: '按页聚合内容', body: '<PageName>Slide.vue 与同目录 index.ts 就近维护。' },
       ],
       footer: 'SlideCraft 公共模板',
     },

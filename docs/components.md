@@ -23,7 +23,7 @@ import type { ComparisonMetric, ArchitectureNode } from '@slidecraft/core'
 ## 共同类型与易混 Prop 约定
 
 - **`StepItem`**：`{ title: string; description?: string }`（从 `@slidecraft/core` 导出）。`CycleStep`、`FlowItem`、`StepRevealStep`、`ProcessStep` 四个 `interface` 均 `extends StepItem`、字段不变，原类型名仍从公共入口导出。
-- **`SemanticTone`**：`'default' | 'accent' | 'warning' | 'success'`。用于 `Card.tone`（默认 `'default'`）和 `SequenceParticipant.tone`（默认 `'default'`）；`Callout.tone` 为 `Exclude<SemanticTone, 'default'>`（即 `'accent' | 'warning' | 'success'`，默认 `'accent'`，不含 `'default'`）。
+- **`SemanticTone`**：`'default' | 'accent' | 'warning' | 'success'`（蓝用 `'accent'`、绿用 `'success'`）。用于 `Card.tone`（默认 `'default'`）和 `SequenceParticipant.tone`（默认 `'default'`）；`Callout.tone` 为 `Exclude<SemanticTone, 'default'>`（即 `'accent' | 'warning' | 'success'`，默认 `'accent'`，不含 `'default'`）；`ArchitectureEdge.tone` 为 `'default' | 'warning' | 'success'`。`Card`/`Callout` 内置 prop `validator`；QA `content` 另做静态字面量 `invalid-tone` 校验（动态非字面量表达式跳过）。`CodeDiff.lines` 支持原始代码字符串或 `DiffLine[]`（详见各组件子页）。
 - **`activeStep` 命名差异（同名不同义）**：`CycleDiagram` 和 `ProcessLayout` 的 `activeStep` 是 **1 起始的高亮序号**（`0` 表示不高亮任何步骤，默认 `0`）；`StepReveal` 的 `activeStep`（含 `v-model:active-step`）是**当前已显现的步骤数量**（`0` 表示全部隐藏，`steps.length` 表示全部显现，默认 `0`）。
 
 ## 动效组件共同约定

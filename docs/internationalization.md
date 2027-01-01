@@ -1,6 +1,6 @@
 # 多语言
 
-多语言状态与框架字典位于 `packages/core/src/i18n/index.ts`（随 `@slidecraft/core` 源码导出），课件多语言内容位于各课件的 `messages.ts` 和 `slides/<id>/index.ts`。框架当前支持三种语言代码：`locales = ['zh-CN', 'ja', 'en'] as const` 与 `type Locale = (typeof locales)[number]` 定义在 `packages/core/src/core/locales.ts`，`core/types.ts` 与 `i18n/index.ts` 转发导出 `Locale`，从 `@slidecraft/core` 导入的类型不变。`LocaleMessages<T>` 仍为 `Partial<Record<Locale, T>>`（未收紧为全语言必填），只提供部分语言的课件与内容合法：
+多语言状态与框架字典源码位于 `packages/core/src/i18n/index.ts`（随 `@slidecraft/core` 预编译进 `dist` 公共入口导出），课件多语言内容位于各课件的 `messages.ts` 和 `slides/<id>/index.ts`。框架当前支持三种语言代码：`locales = ['zh-CN', 'ja', 'en'] as const` 与 `type Locale = (typeof locales)[number]` 定义在 `packages/core/src/core/locales.ts`，`core/types.ts` 与 `i18n/index.ts` 转发导出 `Locale`，从 `@slidecraft/core` 导入的类型不变。`LocaleMessages<T>` 仍为 `Partial<Record<Locale, T>>`（未收紧为全语言必填），只提供部分语言的课件与内容合法：
 
 | 语言代码 | 语言 | 框架界面 `app.*` 默认回退 | 课件内容默认回退 |
 | --- | --- | --- | --- |
@@ -88,7 +88,7 @@ const bullets = computed(() => tm<string[]>('bullets'))
 ### `tm<T>(path)`
 
 - 用于读取数组或对象，读取顺序同样是当前 `locale` → `defaultLocale`，但采用 nullish（`??`）回退：只有当前值为 `null`/`undefined` 时才回退，不检查目标是否为字符串。
-- `tm<T>` 不对对象/数组做插值，返回类型仍为 `T`（不追加 `undefined`，也不输出 DEV 警告）；泛型 `T` 为调用方类型断言，在 `script setup` 中通过 `computed(() => tm<T>('bullets'))` 使用，切语言后计算属性会重新求值。
+- `tm<T>` 不对对象/数组做插值，返回类型仍为 `T`（不追加 `undefined`）；泛型 `T` 为调用方类型断言，在 `script setup` 中通过 `computed(() => tm<T>('bullets'))` 使用，切语言后计算属性会重新求值。当当前 `locale` 与 `defaultLocale` 都解析为 `undefined`/`null` 时，开发模式（DEV）会输出一条带 `[SlideCraft]` 前缀的警告（格式含 `页面 <deckId>/<slideId>`、`缺少字段 "<path>"（tm）`），并在该 composable 实例内按 `tm:<locale>:<path>` 去重（QA 中归入 `slidecraft-warning`，`preset: 'strict'` 下为 `error`）；解析到任意非 null 值（数组、对象、数字、字符串、布尔等）保持静默，不检查泛型 `T`。`useI18n().tm`（框架全局字典读取）仍保持原样不发 DEV 警告，勿混淆。
 
 ### 作用域约束与三条渲染路径
 
@@ -123,8 +123,9 @@ const bullets = computed(() => tm<string[]>('bullets'))
 ## 6. 维护检查清单
 
 - 基础语言 `messages[defaultLocale].title` 存在且为字符串。
-- 每页基础语言 `content[defaultLocale]` 有字符串 `title` 和 `section`；`duration`/`notes` 可省略。
+- 每页基础语言 `content[defaultLocale]` 有字符串 `title` 和 `section`；`duration`/`notes` 默认可省略（若 QA 配置 `requireNotes: true`，则 `defaultLocale` 与 `deck.locales` 声明的每个语言的 `notes` 都必须是 trim 后非空字符串，缺失报 `content-notes-missing`）。
 - 字符串用 `useSlideI18n().t`（或框架界面用 `useI18n().t`）；数组和对象用 `computed(() => tm<T>(...))`。
+- QA `content` 的静态 i18n 检查（`packages/qa/src/content-check/i18n-check.ts`）核对模板中 `useSlideI18n` 的 `t`/`tm` 字符串字面量路径：基础语言 `content[defaultLocale]` 缺路径报 `i18n-key-missing`（默认 `error`），`t` 对应基础语言值非字符串报 `i18n-value-type-mismatch`（默认 `error`）；`useSlideI18n` **只读页面 `slide.content`**（注册到 `decks.<id>.slides.<slideId>` 下）并回退 `defaultLocale`，不读 `deck.messages` 或全局 `app.*` 字典。非基础语言缺键回退 `defaultLocale` 属正常行为，不报错。`content` 自定义业务 key 只用字母数字、`-`、`_`；含 `.` 的 key 会被 `readMessageTree` 拆层读不到，QA 报 `message-key-invalid`（默认 `warning`，`preset: 'strict'` 升 `error`）。
 - 图片 `alt`、无障碍标签和讲师备注按需翻译；非基础语言缺字段允许回退，不必机械补齐所有键。
 - 长文本在启用的各语言下切换后无内容溢出。
 - 在根目录或 `app/` 运行 `npm run check:content -- --entry <课件入口>`（如 `decks/my-course/index.ts`）与 `npm run build` 验证；独立课件直接运行 `npm run check:content` 与 `npm run check:visual`（会按 `locales` 巡检并包含 `reduced-motion` pass）。

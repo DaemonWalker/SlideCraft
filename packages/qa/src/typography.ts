@@ -22,11 +22,32 @@ export const engineeringBlueprintTypographyProfile: BlueprintTypographyProfile =
     '.process-layout__number',
     '.bp-number',
     '.code-block__caption',
+    '.code-diff__caption',
+    '.code-diff__versions',
+    '.terminal-block__header',
+    '.terminal-block__exit',
+    '.config-block__header',
+    '.config-block__secret',
+    '.request-response__caption',
+    '.http-panel__label',
+    '.http-panel__method',
+    '.http-panel__duration',
+    '.http-panel__section h3',
+    '.attachment-download__meta',
+    '.image-figure__caption',
+    '.timeline__meta',
+    '.example-flow__unified-heading',
     '.architecture-diagram figcaption',
     '.sequence-diagram figcaption',
     '.cycle-diagram__figure figcaption',
+    '.cycle-diagram__truncation',
     '.sequence-diagram__message-label',
+    '.sequence-diagram__participant-subtitle',
+    '.architecture-diagram__edge-label',
     '.architecture-diagram__node-description',
+    '.cycle-diagram__number',
+    '.cycle-diagram__description',
+    '.bp-svg-subtext',
     '[data-font-size-exception]',
   ],
   severity: 'error',
@@ -126,6 +147,9 @@ export function collectTypographyFindingsInBrowser(options: ResolvedTypographyOp
       node = node.parentElement
     }
     const rect = el.getBoundingClientRect()
+    const rootStyle = window.getComputedStyle(el)
+    if (rootStyle.position === 'absolute' && rect.width <= 2 && rect.height <= 2) return true
+    if (rootStyle.clip && rootStyle.clip.startsWith('rect(0')) return true
     return rect.width <= 0 || rect.height <= 0 || el.getClientRects().length === 0
   }
 

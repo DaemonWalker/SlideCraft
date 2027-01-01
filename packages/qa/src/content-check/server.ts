@@ -1,62 +1,51 @@
-import { realpathSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import type { ViteDevServer } from 'vite'
-import { detachViteSignalHooks, findCoreRoot, snapshotProcessSignalHooks } from '../server.ts'
-import { QaPeerMissingError } from '../errors.ts'
-import { REPO_ROOT } from './constants.ts'
+import fs from 'node:fs'
+import type { PluginOption, ViteDevServer } from 'vite'
+import { detachViteSignalHooks, findCoreRoot, loadVuePlugin, snapshotProcessSignalHooks } from '../server.ts'
+import { importPeerModule } from '../resolve-peer.ts'
 
-export const PEER_PACKAGE_NAMES = new Set(['vite', '@vitejs/plugin-vue', '@slidecraft/core', 'vue'])
-
-const toPeerMissingError = (error: unknown, fallbackPackage: string): QaPeerMissingError | null => {
-  const code = (error as { code?: string } | null)?.code
-  const message = error instanceof Error ? error.message : String(error)
-  const pkgMatch = message.match(/Cannot find package ['"]([^'"]+)['"]/)
-  if (code === 'ERR_MODULE_NOT_FOUND' || pkgMatch) {
-    const missingName = pkgMatch?.[1] ?? fallbackPackage
-    return new QaPeerMissingError(missingName)
-  }
-  return null
-}
-
-const importPeer = async <T>(load: () => Promise<T>, packageName: string): Promise<T> => {
-  try {
-    return await load()
-  } catch (error) {
-    const peerError = toPeerMissingError(error, packageName)
-    if (peerError) throw peerError
-    throw error
-  }
-}
+export const PEER_PACKAGE_NAMES = new Set([
+  'vite',
+  '@vitejs/plugin-vue',
+  '@slidecraft/core',
+  'vue',
+  '@vue/compiler-sfc',
+  '@vue/server-renderer',
+])
 
 export const createContentCheckServer = async (
-  root = REPO_ROOT,
-  options: { extraAllow?: string[] } = {},
+  root = process.cwd(),
+  options: { extraAllow?: string[]; cwd?: string } = {},
 ): Promise<ViteDevServer> => {
-  const { createServer } = await importPeer(() => import('vite'), 'vite')
-  const { default: vue } = await importPeer(() => import('@vitejs/plugin-vue'), '@vitejs/plugin-vue')
-  const { attachmentLimits } = await importPeer(() => import('@slidecraft/core/vite'), '@slidecraft/core')
+  const resolvedRoot = path.resolve(root)
+  const { createServer } = await importPeerModule<typeof import('vite')>('vite', options.cwd ?? root)
+  const vue = await loadVuePlugin(options.cwd ?? root)
+  const { attachmentLimits } = await importPeerModule<{
+    attachmentLimits: (options?: Record<string, unknown>) => PluginOption
+  }>('@slidecraft/core/vite', options.cwd ?? root)
+
   const allowSet = new Set<string>()
   const addAllow = (dir: string | undefined) => {
     if (!dir) return
     const resolved = path.resolve(dir)
     allowSet.add(resolved)
     try {
-      allowSet.add(realpathSync(resolved))
+      allowSet.add(fs.realpathSync(resolved))
     } catch {
       // non-existent allow entry is ignored by realpath resolution
     }
   }
-  addAllow(REPO_ROOT)
-  addAllow(root)
+  addAllow(resolvedRoot)
+  if (options.cwd) addAllow(options.cwd)
   for (const extra of options.extraAllow ?? []) addAllow(extra)
   addAllow(os.tmpdir())
-  addAllow(findCoreRoot())
+  addAllow(findCoreRoot(options.cwd ?? root) ?? findCoreRoot(resolvedRoot))
   const allow = [...allowSet]
   const signalSnapshot = snapshotProcessSignalHooks()
   try {
     const server = await createServer({
-      root: path.resolve(root),
+      root: resolvedRoot,
       configFile: false,
       logLevel: 'error',
       appType: 'custom',

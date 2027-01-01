@@ -1,0 +1,19 @@
+{
+  "name": "slidecraft-qa-fixture-presenter-sync",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@slidecraft/core": "file:../../../core",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@slidecraft/qa": "file:../..",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "vite": "^6.0.5"
+  }
+}

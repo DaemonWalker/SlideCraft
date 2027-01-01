@@ -290,6 +290,52 @@ test('i18n engine (Vite SSR module graph)', async (t) => {
       assert.match(outsideError.message, /DeckSlide/)
       coreMod.useI18n().setLocale('zh-CN')
     })
+
+    await t.test('useSlideI18n tm 缺失在 DEV 下实例内去重告警，nullish 回退命中或原始值非 null 时静默', async (t2) => {
+      coreMod.registerDeckMessages({
+        id: 'tm-warn-deck',
+        defaultLocale: 'en',
+        messages: { en: { title: 'Deck EN' } },
+        slides: [{
+          id: 's1',
+          component: {},
+          content: {
+            en: { title: 'EN', fallbackList: ['a'], obj: { a: 1 }, num: 0 },
+            ja: { title: 'JA' },
+          },
+        }],
+      })
+      coreMod.useI18n().setLocale('ja')
+      const warnMock = t2.mock.method(console, 'warn', () => {})
+      const results = []
+      const ProbeChild = {
+        setup() {
+          const { tm } = slideMod.useSlideI18n()
+          results.push(tm('missingTm'), tm('missingTm'), tm('fallbackList'), tm('obj'), tm('num'))
+          return () => vue.h('div')
+        },
+      }
+      const app = vue.createSSRApp({
+        setup() {
+          vue.provide(ctxMod.slideContextKey, { deckId: 'tm-warn-deck', slideId: 's1', defaultLocale: 'en' })
+          return () => vue.h(ProbeChild)
+        },
+      })
+      app.config.warnHandler = () => {}
+      await renderToString(app)
+
+      assert.deepEqual(results[2], ['a'])
+      assert.deepEqual(results[3], { a: 1 })
+      assert.equal(results[4], 0)
+      assert.equal(results[0], undefined)
+      assert.equal(results[1], undefined)
+      const tmWarnings = warnMock.mock.calls.map((call) => String(call.arguments[0])).filter((msg) => msg.includes('（tm）'))
+      assert.equal(tmWarnings.length, 1)
+      assert.match(tmWarnings[0], /^\[SlideCraft\]/)
+      assert.match(tmWarnings[0], /tm-warn-deck\/s1/)
+      assert.match(tmWarnings[0], /缺少字段 "missingTm"（tm）/)
+      coreMod.useI18n().setLocale('zh-CN')
+    })
   } finally {
     delete globalThis.window
     delete globalThis.document

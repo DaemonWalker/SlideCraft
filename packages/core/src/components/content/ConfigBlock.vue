@@ -65,20 +65,20 @@ const separator = computed(() => props.format === 'yaml' ? ':' : '=')
   padding: 14px 22px;
   border-bottom: 1px solid var(--line-dark);
   color: var(--on-dark-muted);
-  font-size: 16px;
+  font-size: 18px;
 }
 
 .config-block__header span {
   color: var(--accent-on-dark);
   font-family: var(--font-code);
-  font-size: 13px;
+  font-size: 18px;
 }
 
 .config-block__entries {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 22px;
+  gap: 14px;
+  padding: 18px 22px;
   list-style: none;
 }
 
@@ -87,8 +87,8 @@ const separator = computed(() => props.format === 'yaml' ? ':' : '=')
   min-width: 0;
   align-items: baseline;
   font-family: var(--font-code);
-  font-size: 18px;
-  line-height: 1.55;
+  font-size: 20px;
+  line-height: 1.45;
 }
 
 .config-block__key {
@@ -120,15 +120,15 @@ const separator = computed(() => props.format === 'yaml' ? ':' : '=')
   border-radius: 999px;
   color: var(--warning);
   font-family: var(--font-sans);
-  font-size: 11px;
+  font-size: 16px;
   line-height: 1.4;
   text-transform: uppercase;
 }
 
 .config-block__entries p {
-  margin-top: 4px;
+  margin-top: 3px;
   color: var(--on-dark-muted);
-  font-size: 15px;
-  line-height: 1.5;
+  font-size: 20px;
+  line-height: 1.4;
 }
 </style>

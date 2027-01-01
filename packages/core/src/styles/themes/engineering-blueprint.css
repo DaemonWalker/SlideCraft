@@ -674,6 +674,25 @@
   box-shadow: none;
 }
 
+.slide-canvas[data-theme='engineering-blueprint'] .code-diff__caption {
+  font-size: 18px;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .code-diff__versions {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .code-diff__versions strong {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .code-diff__pre {
+  font-size: 22px;
+  line-height: 1.6;
+}
+
 /* 6. Diagrams: blueprint node legend and neutral chrome */
 
 .slide-canvas[data-theme='engineering-blueprint'] .architecture-diagram,
@@ -809,4 +828,35 @@
   font-family: inherit;
   font-size: 18px;
   font-weight: 400;
+}
+
+/* 8. CJK line breaking polish (wrap only; never force word-break: keep-all) */
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide__title,
+.slide-canvas[data-theme='engineering-blueprint'] .title-layout__title,
+.slide-canvas[data-theme='engineering-blueprint'] .section-layout h1,
+.slide-canvas[data-theme='engineering-blueprint'] .content-card__title,
+.slide-canvas[data-theme='engineering-blueprint'] .comparison-layout__panel h3,
+.slide-canvas[data-theme='engineering-blueprint'] .process-layout__step strong,
+.slide-canvas[data-theme='engineering-blueprint'] .flow-diagram__node strong,
+.slide-canvas[data-theme='engineering-blueprint'] .step-reveal__title,
+.slide-canvas[data-theme='engineering-blueprint'] .timeline li strong {
+  text-wrap: balance;
+}
+
+.slide-canvas[data-theme='engineering-blueprint'] .slide__subtitle,
+.slide-canvas[data-theme='engineering-blueprint'] .title-layout__subtitle,
+.slide-canvas[data-theme='engineering-blueprint'] .section-layout p,
+.slide-canvas[data-theme='engineering-blueprint'] .content-card__body,
+.slide-canvas[data-theme='engineering-blueprint'] .comparison-layout__body,
+.slide-canvas[data-theme='engineering-blueprint'] .bullet-list,
+.slide-canvas[data-theme='engineering-blueprint'] .bullet-list li,
+.slide-canvas[data-theme='engineering-blueprint'] .callout > div,
+.slide-canvas[data-theme='engineering-blueprint'] .process-layout__step p,
+.slide-canvas[data-theme='engineering-blueprint'] .metric p,
+.slide-canvas[data-theme='engineering-blueprint'] .step-reveal__description,
+.slide-canvas[data-theme='engineering-blueprint'] .timeline li p,
+.slide-canvas[data-theme='engineering-blueprint'] .flow-diagram__node span,
+.slide-canvas[data-theme='engineering-blueprint'] .attachment-download__description {
+  text-wrap: pretty;
 }

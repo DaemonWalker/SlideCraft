@@ -200,7 +200,7 @@ defineExpose({ checkOverflow })
   max-width: 1400px;
   color: inherit;
   font-size: 64px;
-  font-weight: 750;
+  font-weight: 700;
   letter-spacing: -0.035em;
   line-height: 1.14;
 }
@@ -251,7 +251,7 @@ defineExpose({ checkOverflow })
 
 .slide__footer strong {
   color: var(--accent);
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .slide--dark .slide__footer {

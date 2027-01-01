@@ -42,7 +42,7 @@ export default {
 
 ## 复制模板与查阅 Props / Slots
 
-1. 从 SlideCraft 仓库 `templates/slides/` 复制 `CoverSlide.vue`、`BulletSlide.vue`、`TwoColumnSlide.vue` 等普通 Vue SFC 到 `src/deck/slides/<my-page>/Slide.vue`，参考同名 `.ts` 编写同目录 `index.ts`（`defineSlide` + `content`），并把导入路径中的框架入口保持为 `@slidecraft/core`。
+1. 从 SlideCraft 仓库 `templates/slides/` 复制 `CoverSlide.vue`、`BulletSlide.vue`、`TwoColumnSlide.vue` 等普通 Vue SFC 到 `src/deck/slides/<my-page>/<PageName>Slide.vue`（如 `CoverSlide.vue`，保持 `<PageName>Slide.vue` 命名避免与外壳组件 `Slide` 同名），参考同名 `.ts` 编写同目录 `index.ts`（`defineSlide` + `content`），并把导入路径中的框架入口保持为 `@slidecraft/core`。
 2. 组件 Props、Slots 与示例查阅 SlideCraft 仓库 `docs/components.md`、在线组件库（`npm run dev:showcase` / GitHub Pages）以及 `templates/slides/` 对应示例。
 3. 更多协作规则见本目录 `AGENTS.md`；新独立课件可直接复制 `packages/qa/templates/AGENTS.md` 为自身 `AGENTS.md`。
 
@@ -64,7 +64,8 @@ export default {
 ## 关键约束
 
 - 所有框架组件、`defineDeck`、`defineSlide`、`useSlideI18n` 和 `createSlideCraftApp` 一律从 `@slidecraft/core` 导入。
-- `@slidecraft/core` 采用**源码导出**（入口为 `.ts` 与 `.vue` 源码），消费方 Vite 必须使用 `@vitejs/plugin-vue` 编译，并配置 `resolve.dedupe: ['vue']`（**只 dedupe `vue`**；`@lucide/vue` 是 core 的普通 dependency，由 Node/Vite 从包位置解析，在 `file:` 符号链接安装到仓库外目录时强制 dedupe `@lucide/vue` 到消费方根目录反而可能找不到包），保证整个构建只有一个 Vue 运行时实例。
+- `@slidecraft/core` 自 `0.2.0` 起采用**预构建 `dist` 分发**（入口为编译后的 `dist/index.js` + `dist/index.d.ts`，`./vite` 为 `dist/vite.js`），`@slidecraft/qa` 同样运行预编译 `dist`（bin 指向薄 `.mjs` 包装 → `dist/cli.js`）。消费方 Vite 仍需 `@vitejs/plugin-vue` 编译本课件自己的 `.vue` 文件，但**本工程 `tsconfig.json` 已无需 `allowImportingTsExtensions`**（普通 `tsc` 非 `noEmit` 引用 core 类型也不会遇到 TS5097）。
+- `file:` 安装仍是符号链接（realpath 回到上游 `packages/core`/`packages/qa`）：因此保留 `resolve.dedupe: ['vue']`（**只 dedupe `vue`**），保证整个构建只有一个 Vue 运行时实例；不要强 dedupe `'@lucide/vue'`。在上游修改 core 或 QA `src/` 后，先在仓库根跑 `npm run build:packages` 刷新上游 `dist`，再在本目录运行检查或 `npm install`。若改用上游 `npm pack` 产出的 `.tgz` tarball 安装，`node_modules/@slidecraft/*` 为真实目录而非软链，不需要 `allowImportingTsExtensions` 的原理相同（详见 [`docs/deployment.md`](../../docs/deployment.md)）。
 - `vite.config.ts` 通过 `@slidecraft/qa/module-graph` 挂载 `moduleGraphGuard()`，在构建期从模块图和 HTML 字符串双重拒绝 QA／Playwright／QA 配置混入产物；该插件只在 Node 构建期运行，不进入 `dist/index.html`。
 - `?attachment` 附件需配置 `attachmentLimits()`（`@slidecraft/core/vite`）与 `src/env.d.ts` 中的 `*?attachment` 类型声明。
 - 本目录刻意**不加入根 `package.json` 的 `workspaces`**，以便真实验证独立 `npm install` 的 `file:` 安装方式；QA 依赖声明在 `devDependencies`（`"playwright-core"` 由 `@slidecraft/qa` 自身 `dependencies` 声明）。

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, watch } from 'vue'
+import { computed, provide, watch } from 'vue'
 import {
   ChevronLeft,
   ChevronRight,
@@ -23,6 +23,7 @@ import { useToast } from './core/useToast'
 import { useOverlayDialog } from './core/useOverlayDialog'
 import { useFullscreen } from './core/useFullscreen'
 import { usePresenterSession } from './core/usePresenterSession'
+import { createSlideInteractionStore, slideInteractionKey } from './runtime/slideInteraction'
 import { useDeckContent, useI18n } from './i18n'
 import type { DeckDefinition } from './core/types'
 
@@ -57,6 +58,8 @@ const {
   getSlideTitle: slideTitle,
   canSyncFromHash: () => canSyncHash(),
 })
+const slideInteraction = createSlideInteractionStore()
+provide(slideInteractionKey, slideInteraction)
 const nextSlide = computed(() => props.deck.slides[currentIndex.value + 1])
 const defaultLocale = computed(() => props.deck.defaultLocale ?? 'zh-CN')
 const deckLocales = computed(() => (
@@ -90,6 +93,7 @@ const {
   setLocale,
   exitFullscreen,
   t,
+  interactionStore: slideInteraction,
 })
 
 canSyncHash = () => role.value !== 'audience'
@@ -159,6 +163,7 @@ const jumpFromOverview = (index: number) => {
     :class="{ 'app-shell--fullscreen': isFullscreen }"
     :data-locales="deckLocales.join(',')"
     :data-default-locale="defaultLocale"
+    :data-deck-id="deck.id"
     :data-slide-count="deck.slides.length"
   >
     <header class="toolbar" :aria-label="t('app.toolbarLabel')">

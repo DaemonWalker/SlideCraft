@@ -76,7 +76,7 @@ const EXPECTED_EXPORTS = {
     'isNotesDialogOpen', 'isOverviewDialogOpen', 'launchEdge', 'loadQaConfig', 'matchesAllowPath',
     'moduleGraphGuard', 'resolveTypographyOptions', 'runCli', 'runContentCli', 'runContentCommand',
     'runOfflineCommand', 'runProbesCommand', 'runSheetsCommand', 'runSmokeCommand', 'runSnapshotCommand',
-    'runVerifySnapshotCommand', 'runVisualCommand', 'settlePage', 'startQaServer', 'toLogicalRect',
+    'runVerifySnapshotCommand', 'runVisualCommand', 'settlePage', 'startQaServer', 'strictRules', 'toLogicalRect',
     'validateDeckDefinition', 'validateQaConfig',
   ],
 }
@@ -488,7 +488,9 @@ test('QA src 源码卫生：相对 import 带 .ts、子模块不自引 facade、
     for (const m of src.matchAll(/(?:from\s+|import\s*\(\s*)['"](\.[^'"]+)['"]/g)) {
       assert.ok(m[1].endsWith('.ts'), `${file} 相对导入缺少 .ts：${m[1]}`)
     }
-    assert.ok(!src.includes(forbiddenA), file)
+    if (path.basename(file) !== 'resolve-peer.ts') {
+      assert.ok(!src.includes(forbiddenA), file)
+    }
     assert.ok(!src.includes(forbiddenB), file)
     if (file.includes(`${path.sep}probes${path.sep}`)) {
       assert.ok(!src.includes(`from '../probes.ts'`), `${file} 不应回引 probes facade`)

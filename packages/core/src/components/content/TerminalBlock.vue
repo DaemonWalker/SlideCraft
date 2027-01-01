@@ -59,7 +59,7 @@ withDefaults(defineProps<{
   color: var(--on-dark-muted);
   background: var(--surface-dark);
   font-family: var(--font-sans);
-  font-size: 15px;
+  font-size: 18px;
 }
 
 .terminal-block__controls {
@@ -81,8 +81,8 @@ withDefaults(defineProps<{
 .terminal-block__entries {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 22px 24px;
+  gap: 16px;
+  padding: 18px 24px;
   list-style: none;
 }
 
@@ -91,8 +91,8 @@ withDefaults(defineProps<{
   min-width: 0;
   align-items: baseline;
   gap: 10px;
-  font-size: 18px;
-  line-height: 1.6;
+  font-size: 20px;
+  line-height: 1.5;
 }
 
 .terminal-block__command code {
@@ -113,19 +113,19 @@ withDefaults(defineProps<{
 }
 
 .terminal-block__output {
-  margin: 8px 0 0 22px;
+  margin: 6px 0 0 22px;
   color: var(--on-dark-muted);
-  font-size: 16px;
-  line-height: 1.6;
+  font-size: 20px;
+  line-height: 1.5;
   white-space: pre-wrap;
   word-break: break-word;
 }
 
 .terminal-block__exit {
   display: block;
-  margin: 7px 0 0 22px;
+  margin: 5px 0 0 22px;
   color: var(--success);
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .terminal-block__entry--error .terminal-block__prompt,

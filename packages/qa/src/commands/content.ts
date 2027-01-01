@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { checkDeckContent, formatContentIssue } from '../content-check.ts'
 import { runSession } from '../lifecycle.ts'
+import { reportRuntimeExpectationMismatches } from '../runtime-expectations.ts'
 import type { CommandResult, QaConfig } from '../types.ts'
 
 export function resolveDefaultContentEntries(cwd: string): string[] {
@@ -10,12 +11,15 @@ export function resolveDefaultContentEntries(cwd: string): string[] {
   if (fs.existsSync(localDeck)) return [localDeck]
   const rootIndex = path.join(resolved, 'index.ts')
   if (fs.existsSync(rootIndex) && fs.existsSync(path.join(resolved, 'slides'))) return [rootIndex]
-  const repoDemo = path.join(resolved, 'decks/demo/index.ts')
-  const repoBlueprint = path.join(resolved, 'decks/blueprint/index.ts')
-  if (fs.existsSync(repoDemo) && fs.existsSync(repoBlueprint)) return [repoDemo, repoBlueprint]
-  const parentDemo = path.resolve(resolved, '../decks/demo/index.ts')
-  const parentBlueprint = path.resolve(resolved, '../decks/blueprint/index.ts')
-  if (fs.existsSync(parentDemo) && fs.existsSync(parentBlueprint)) return [parentDemo, parentBlueprint]
+  let packageName: string | undefined
+  try {
+    packageName = (JSON.parse(fs.readFileSync(path.join(resolved, 'package.json'), 'utf8')) as { name?: string }).name
+  } catch {
+    packageName = undefined
+  }
+  if (packageName === 'slidecraft-workspace') {
+    return [path.join(resolved, 'decks/demo/index.ts'), path.join(resolved, 'decks/blueprint/index.ts')]
+  }
   return [localDeck]
 }
 
@@ -41,6 +45,7 @@ export async function runContentCommand(options: ContentCommandOptions = {}): Pr
           entry,
           cwd,
           signal: session.signal,
+          config: session.config,
           onServer: (server) => {
             session.setServer({
               server,
@@ -51,8 +56,9 @@ export async function runContentCommand(options: ContentCommandOptions = {}): Pr
             })
           },
         })
+        const contentIssues = [...res.warnings, ...res.errors]
         let filteredErrorCount = 0
-        for (const issue of res.errors) {
+        for (const issue of contentIssues) {
           const added = session.reporter.addIssue({
             severity: issue.severity,
             rule: issue.rule,
@@ -64,16 +70,26 @@ export async function runContentCommand(options: ContentCommandOptions = {}): Pr
             slideId: issue.slideId !== '-' ? issue.slideId : undefined,
             pageId: issue.slideId !== '-' ? issue.slideId : undefined,
             locale: issue.locale,
-            details: { fieldPath: issue.path, suggestion: issue.suggestion },
+            details: { ...issue.details, fieldPath: issue.path, suggestion: issue.suggestion },
           }, issue.bypassRules ? { bypassRules: true } : undefined)
           if (added?.severity === 'error') filteredErrorCount += 1
         }
         const id = res.deck?.id ?? '(unknown)'
+        const expectationMismatch = res.deck
+          ? reportRuntimeExpectationMismatches(session.reporter, session.config, {
+              slideCount: Array.isArray(res.deck.slides) ? res.deck.slides.length : 0,
+              deckId: typeof res.deck.id === 'string' ? res.deck.id : null,
+            }, 'content')
+          : false
+        if (expectationMismatch) {
+          console.error(`[slidecraft-qa] content FAIL ${entry}（外部真值 expectedSlides/expectedDeckId 不匹配）`)
+          return
+        }
         if (filteredErrorCount === 0) {
           console.log(`[slidecraft-qa] content PASS ${entry} (deck=${id}, slides=${res.deck?.slides?.length ?? 0})`)
         } else {
-          console.error(`[slidecraft-qa] content FAIL ${entry} (${res.errors.length} 个问题)`)
-          for (const issue of res.errors) console.error(formatContentIssue(issue))
+          console.error(`[slidecraft-qa] content FAIL ${entry} (${filteredErrorCount} 个 error 级问题，共 ${contentIssues.length} 条 issue)`)
+          for (const issue of contentIssues) console.error(formatContentIssue(issue))
         }
       }
     },

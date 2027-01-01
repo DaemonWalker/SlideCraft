@@ -10,7 +10,7 @@ export interface DiffLine {
 }
 
 const props = withDefaults(defineProps<{
-  lines: DiffLine[]
+  lines: string | DiffLine[]
   language?: string
   caption?: string
   oldLabel?: string
@@ -28,10 +28,26 @@ const props = withDefaults(defineProps<{
   syntax: true,
 })
 
+const normalizedLines = computed<DiffLine[]>(() => {
+  const value: unknown = props.lines
+  if (typeof value === 'string') {
+    if (value === '') return []
+    return value.replace(/\r\n/g, '\n').split('\n').map((content) => ({ content }))
+  }
+  if (Array.isArray(value)) {
+    return value.map((line: unknown) => {
+      if (typeof line === 'string') return { content: line }
+      if (line && typeof line === 'object' && typeof (line as DiffLine).content === 'string') return line as DiffLine
+      throw new TypeError('[SlideCraft] CodeDiff lines 数组元素必须是字符串或含字符串 content 的 DiffLine 对象。')
+    })
+  }
+  throw new TypeError('[SlideCraft] CodeDiff lines 必须是代码字符串或 DiffLine 数组（string | DiffLine[]），收到非字符串/非数组输入。')
+})
+
 const renderedLines = computed(() => {
   let oldNumber = 0
   let newNumber = 0
-  return props.lines.map((line) => {
+  return normalizedLines.value.map((line) => {
     const type = line.type ?? 'context'
     if (type !== 'added') oldNumber += 1
     if (type !== 'removed') newNumber += 1
@@ -83,31 +99,32 @@ const renderedLines = computed(() => {
   padding: 14px 24px;
   border-bottom: 1px solid var(--line-dark);
   color: var(--on-dark-muted);
-  font-size: 16px;
+  font-size: 18px;
 }
 
 .code-diff__versions {
   display: flex;
   gap: 18px;
   font-family: var(--font-code);
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .code-diff__versions strong {
   color: var(--accent-on-dark);
+  font-weight: 700;
 }
 
 .code-diff__pre {
   overflow: auto;
   padding: 18px 0;
-  font-size: 18px;
-  line-height: 1.65;
+  font-size: 22px;
+  line-height: 1.6;
   tab-size: 2;
 }
 
 .code-diff__line {
   display: grid;
-  min-height: 1.65em;
+  min-height: 1.6em;
   grid-template-columns: 24px minmax(0, 1fr);
   padding: 0 22px;
 }

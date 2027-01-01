@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="320" viewBox="0 0 960 320">
+  <rect width="960" height="320" fill="#eef4ff" />
+  <rect x="40" y="50" width="240" height="120" rx="16" fill="#ffffff" stroke="#2563eb" stroke-width="4" />
+  <rect x="360" y="50" width="240" height="120" rx="16" fill="#ffffff" stroke="#0f766e" stroke-width="4" />
+  <rect x="680" y="50" width="240" height="120" rx="16" fill="#ffffff" stroke="#b45309" stroke-width="4" />
+  <path d="M280 110 H360 M600 110 H680" stroke="#475569" stroke-width="5" />
+  <text x="160" y="120" text-anchor="middle" font-size="32" font-family="sans-serif" fill="#172033">Gateway</text>
+  <text x="480" y="120" text-anchor="middle" font-size="32" font-family="sans-serif" fill="#172033">Service</text>
+  <text x="800" y="120" text-anchor="middle" font-size="32" font-family="sans-serif" fill="#172033">Storage</text>
+</svg>

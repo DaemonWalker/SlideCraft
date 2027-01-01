@@ -4,6 +4,7 @@ import path from 'node:path'
 import sharp from 'sharp'
 import type { OverlayOptions } from 'sharp'
 import { runSession } from '../lifecycle.ts'
+import { validateQaConfig } from '../config.ts'
 import { resolveTargetSlides } from '../deck-info.ts'
 import { runVisualCommand } from './visual.ts'
 import type { CommandResult, QaConfig } from '../types.ts'
@@ -86,21 +87,23 @@ async function listPngFiles(dir: string): Promise<string[]> {
     .sort((a, b) => path.basename(a).localeCompare(path.basename(b), 'en', { numeric: true }))
 }
 
-async function readVisualReportMeta(outDir: string): Promise<Map<string, { pageId: string; pageIndex: number; locale: string }>> {
+async function readVisualReportMeta(reportDirs: string[]): Promise<Map<string, { pageId: string; pageIndex: number; locale: string }>> {
   const map = new Map<string, { pageId: string; pageIndex: number; locale: string }>()
-  for (const name of ['visual-report.json', 'report.json']) {
-    const file = path.join(outDir, name)
-    try {
-      const report = JSON.parse(await fs.readFile(file, 'utf8'))
-      if (report?.command !== 'visual' || !Array.isArray(report.pages)) continue
-      for (const page of report.pages) {
-        if (page?.phase !== 'visual' || typeof page.screenshot !== 'string') continue
-        const abs = path.resolve(outDir, page.screenshot)
-        map.set(path.basename(abs), { pageId: String(page.pageId ?? page.slideId ?? ''), pageIndex: Number(page.pageIndex), locale: String(page.locale ?? 'unknown') })
+  for (const dir of reportDirs) {
+    for (const name of ['visual-report.json', 'report.json']) {
+      const file = path.join(dir, name)
+      try {
+        const report = JSON.parse(await fs.readFile(file, 'utf8'))
+        if (report?.command !== 'visual' || !Array.isArray(report.pages)) continue
+        for (const page of report.pages) {
+          if (page?.phase !== 'visual' || typeof page.screenshot !== 'string') continue
+          const abs = path.resolve(dir, page.screenshot)
+          map.set(path.basename(abs), { pageId: String(page.pageId ?? page.slideId ?? ''), pageIndex: Number(page.pageIndex), locale: String(page.locale ?? 'unknown') })
+        }
+        if (map.size) return map
+      } catch {
+        // try next candidate
       }
-      if (map.size) return map
-    } catch {
-      // try next candidate
     }
   }
   return map
@@ -144,7 +147,13 @@ export async function runSheetsCommand(options: SheetsOptions = {}): Promise<Com
   const cwd = path.resolve(options.cwd ?? process.cwd())
   const outDir = path.resolve(cwd, options.outDir ?? '.slidecraft-qa')
   const config = options.config ?? {}
-  const sheetConfig = config.sheets ?? {}
+  let configInvalid = false
+  try {
+    validateQaConfig(config)
+  } catch {
+    configInvalid = true
+  }
+  const sheetConfig = config.sheets && typeof config.sheets === 'object' ? config.sheets : {}
 
   const columns = options.columns ?? sheetConfig.columns ?? 3
   const rows = options.rows ?? sheetConfig.rows ?? 2
@@ -155,19 +164,21 @@ export async function runSheetsCommand(options: SheetsOptions = {}): Promise<Com
   const groupByLocale = options.groupByLocale ?? sheetConfig.groupByLocale ?? true
 
   const optionError = validateSheetsOptions({ columns, rows, perSheet, thumbWidth, format, quality })
-  const fromDir = options.fromDir
+  const visualOutDir = path.join(outDir, 'sheets-visual')
+  let fromDir = options.fromDir
     ? path.resolve(cwd, options.fromDir)
     : path.join(outDir, 'screenshots', 'visual')
 
   let visualFailed = false
-  let existingPngs = optionError ? [] : await listPngFiles(fromDir)
-  const shouldRunVisual = !optionError && (Boolean(options.runVisual)
+  let sourceVisual: { ok: boolean; runId: string; reportPath: string; pagesChecked: number } | undefined
+  let existingPngs = optionError || configInvalid ? [] : await listPngFiles(fromDir)
+  const shouldRunVisual = !configInvalid && !optionError && (Boolean(options.runVisual)
     || (!options.fromDir && !options.noVisualFallback && existingPngs.length === 0))
 
   if (shouldRunVisual) {
     const visualResult = await runVisualCommand({
       cwd,
-      outDir,
+      outDir: visualOutDir,
       config,
       root: options.root,
       configFile: options.configFile,
@@ -179,7 +190,14 @@ export async function runSheetsCommand(options: SheetsOptions = {}): Promise<Com
       slides: options.slides,
       locales: options.locales,
     })
+    sourceVisual = {
+      ok: visualResult.report.ok,
+      runId: visualResult.report.runId,
+      reportPath: visualResult.reportPath,
+      pagesChecked: visualResult.report.summary.pagesChecked,
+    }
     if (visualResult.exitCode !== 0) visualFailed = true
+    if (!options.fromDir) fromDir = path.join(visualOutDir, 'screenshots', 'visual')
     existingPngs = await listPngFiles(fromDir)
   }
 
@@ -216,7 +234,7 @@ export async function runSheetsCommand(options: SheetsOptions = {}): Promise<Com
         return
       }
 
-      const reportMeta = await readVisualReportMeta(outDir)
+      const reportMeta = await readVisualReportMeta(sourceVisual ? [visualOutDir, outDir] : [outDir])
       const localeFilter = options.locales
         ? new Set((Array.isArray(options.locales) ? options.locales : options.locales.split(',')).map((s) => s.trim()).filter(Boolean))
         : undefined
@@ -379,6 +397,7 @@ export async function runSheetsCommand(options: SheetsOptions = {}): Promise<Com
           sheetsCount: manifestItems.length,
           sourceImageCount: filteredImages.length,
           visualFailed,
+          ...(sourceVisual ? { sourceVisual } : {}),
         },
       })
 
@@ -387,7 +406,7 @@ export async function runSheetsCommand(options: SheetsOptions = {}): Promise<Com
           severity: 'error',
           rule: 'sheets-source-visual-failed',
           phase: 'sheets',
-          message: '为生成拼图而执行的 visual 存在硬失败（拼图已照常生成以便回看失败页），请同时查看 visual-report.json 修复视觉问题。',
+          message: `为生成拼图而执行的 visual 存在硬失败（拼图已照常生成以便回看失败页），请同时查看 ${sourceVisual?.reportPath ?? path.join(visualOutDir, 'visual-report.json')} 修复视觉问题。`,
         })
       }
 

@@ -308,7 +308,7 @@ defineExpose({ play, pause, reset })
 
 .typewriter-text__note {
   color: var(--panel-muted-ink);
-  font-size: 19px;
+  font-size: 20px;
   line-height: 1.55;
 }
 

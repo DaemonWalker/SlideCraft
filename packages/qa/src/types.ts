@@ -19,18 +19,24 @@ export interface QaIssue {
 }
 
 export interface QaConfig {
+  preset?: 'strict'
   locales?: string[]
   rules?: Record<string, RuleSetting>
+  expectedSlides?: number
+  expectedDeckId?: string
+  requireNotes?: boolean
+  interactionStates?: boolean
   reducedMotion?: {
     enabled?: boolean
-    severity?: Severity
+    severity?: RuleSetting
     excludeSelectors?: string[]
     excludeSlides?: string[]
   }
   domOverflow?: {
     enabled?: boolean
-    severity?: Severity
+    severity?: RuleSetting
     excludeSelectors?: string[]
+    excludeSlides?: string[]
   }
   typography?: {
     enabled?: boolean
@@ -63,6 +69,7 @@ export interface QaConfig {
   }
   edgePath?: string
   settleTimeoutMs?: number
+  ssrSmoke?: boolean
 }
 
 export type ProbeMetricField = 'top' | 'bottom' | 'left' | 'width' | 'height' | 'right'
@@ -95,9 +102,21 @@ export interface PageCheckResult {
   checks?: Record<string, unknown>
 }
 
+export interface QaReportCoverage {
+  slideCount?: number
+  targetSlides?: number[]
+  testedByLocale?: Record<string, number[]>
+  skippedByLocale?: Record<string, number[]>
+  reducedMotionSkipped?: boolean
+  reducedMotionSkipReason?: string
+  reducedMotionTestedByLocale?: Record<string, number[]>
+  reducedMotionSkippedByLocale?: Record<string, number[]>
+}
+
 export interface QaReport {
   ok: boolean
   command: string
+  runId: string
   startedAt: string
   finishedAt: string
   durationMs: number
@@ -117,6 +136,7 @@ export interface QaReport {
   }
   issues: QaIssue[]
   pages: PageCheckResult[]
+  coverage?: QaReportCoverage
   details?: Record<string, unknown>
 }
 

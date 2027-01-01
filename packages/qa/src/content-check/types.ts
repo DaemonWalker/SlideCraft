@@ -1,5 +1,5 @@
 import type { ViteDevServer } from 'vite'
-import type { Severity } from '../types.ts'
+import type { QaConfig, Severity } from '../types.ts'
 
 export interface ContentIssue {
   rule: string
@@ -11,6 +11,7 @@ export interface ContentIssue {
   suggestion: string
   severity?: Severity
   bypassRules?: boolean
+  details?: Record<string, unknown>
 }
 
 export interface ContentCheckOptions {
@@ -18,6 +19,8 @@ export interface ContentCheckOptions {
   root?: string
   entry: string
   signal?: AbortSignal
+  config?: QaConfig
+  ssrSmoke?: boolean
   onServer?: (server: ViteDevServer) => void
 }
 

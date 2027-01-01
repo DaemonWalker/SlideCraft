@@ -121,6 +121,16 @@ test('sheets --run-visual 从真实 visual 截图与报告元数据拼图，映�
     assert.equal(report.command, 'sheets')
     assert.equal(report.details.visualFailed, false)
     assert.equal(report.details.sheetsCount, 1)
+    assert.equal(report.details.sourceVisual?.ok, true)
+    assert.equal(typeof report.details.sourceVisual?.runId, 'string')
+    assert.equal(report.details.sourceVisual?.pagesChecked, 2)
+    assert.equal(report.details.sourceVisual?.reportPath, path.join(outDir, 'sheets-visual', 'report.json'))
+    assert.ok(fsSync.existsSync(report.details.sourceVisual.reportPath))
+    assert.equal(fsSync.existsSync(path.join(outDir, 'sheets-visual', 'visual-report.json')), true)
+    assert.equal(fsSync.existsSync(path.join(outDir, 'visual-report.json')), false)
+    const innerVisualReport = JSON.parse(await fs.readFile(report.details.sourceVisual.reportPath, 'utf8'))
+    assert.equal(innerVisualReport.command, 'visual')
+    assert.equal(innerVisualReport.runId, report.details.sourceVisual.runId)
     const sheet = report.details.sheets[0]
     assert.deepEqual(sheet.pages.map((p) => [p.pageIndex, p.pageId, p.locale]), [
       [1, 'cover', 'zh-CN'],

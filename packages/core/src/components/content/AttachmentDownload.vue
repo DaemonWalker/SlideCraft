@@ -131,7 +131,7 @@ const download = (event: MouseEvent) => {
 .attachment-download__description {
   margin-top: 5px;
   color: var(--ink-muted);
-  font-size: 17px;
+  font-size: 20px;
   line-height: 1.5;
 }
 
@@ -139,7 +139,7 @@ const download = (event: MouseEvent) => {
   margin-top: 8px;
   color: var(--ink-muted);
   font-family: var(--font-code);
-  font-size: 13px;
+  font-size: 16px;
 }
 
 .attachment-download__action {
@@ -153,7 +153,7 @@ const download = (event: MouseEvent) => {
   border-radius: var(--radius-control);
   color: var(--on-dark);
   background: var(--accent);
-  font-size: 16px;
+  font-size: 20px;
   font-weight: 600;
   text-decoration: none;
   transition: background-color 160ms ease-out, transform 160ms ease-out;
@@ -170,6 +170,6 @@ const download = (event: MouseEvent) => {
 .attachment-download__error {
   flex-basis: 100%;
   color: var(--danger);
-  font-size: 15px;
+  font-size: 20px;
 }
 </style>

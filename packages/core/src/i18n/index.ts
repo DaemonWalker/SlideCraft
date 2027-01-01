@@ -51,6 +51,7 @@ const zhAppDict = {
   },
   cycleDiagram: {
     ariaLabel: '循环图',
+    truncated: '仅显示前 5 步，共 {total} 步，请拆页',
   },
   architectureDiagram: {
     ariaLabel: '架构图',
@@ -142,6 +143,7 @@ const jaAppDict: AppDictShape = {
   },
   cycleDiagram: {
     ariaLabel: 'サイクル図',
+    truncated: '先頭 5 ステップのみ表示しています（全 {total} ステップ）。スライドを分割してください',
   },
   architectureDiagram: {
     ariaLabel: 'アーキテクチャ図',
@@ -231,6 +233,7 @@ const enAppDict: AppDictShape = {
   },
   cycleDiagram: {
     ariaLabel: 'Cycle diagram',
+    truncated: 'Showing the first 5 of {total} steps. Split into multiple slides.',
   },
   architectureDiagram: {
     ariaLabel: 'Architecture diagram',

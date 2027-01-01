@@ -55,7 +55,7 @@ const formattedNumber = computed(() => typeof props.number === 'number'
   max-width: 1040px;
   color: var(--on-dark);
   font-size: 68px;
-  font-weight: 740;
+  font-weight: 700;
   letter-spacing: -0.035em;
   line-height: 1.2;
 }

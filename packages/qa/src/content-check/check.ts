@@ -4,6 +4,7 @@ import { allocateOsPort } from '../server.ts'
 import { QaPeerMissingError } from '../errors.ts'
 import { createContentCheckServer, PEER_PACKAGE_NAMES } from './server.ts'
 import { isPlainObject, validateDeckDefinition } from './rules.ts'
+import { runSsrSmokeCheck } from './ssr-smoke.ts'
 import { pushIssue, type ContentCheckOptions, type ContentCheckResult, type ContentIssue } from './types.ts'
 
 export const resolveDeckExport = (mod: Record<string, unknown>): Record<string, unknown> | undefined => {
@@ -37,6 +38,7 @@ export async function checkDeckContent(options: ContentCheckOptions): Promise<Co
   const entry = path.resolve(cwd, options.entry)
   const root = options.root ? path.resolve(cwd, options.root) : cwd
   const errors: ContentIssue[] = []
+  const warnings: ContentIssue[] = []
   let server: ViteDevServer | undefined
   let deck: Record<string, unknown> | undefined
   let closePromise: Promise<void> | null = null
@@ -50,7 +52,7 @@ export async function checkDeckContent(options: ContentCheckOptions): Promise<Co
   }
 
   try {
-    server = await createContentCheckServer(root, { extraAllow: [path.dirname(entry)] })
+    server = await createContentCheckServer(root, { extraAllow: [path.dirname(entry)], cwd })
     options.onServer?.(server)
     if (options.signal) {
       if (options.signal.aborted) onAbort()
@@ -58,7 +60,7 @@ export async function checkDeckContent(options: ContentCheckOptions): Promise<Co
     }
     if (options.signal?.aborted) {
       await closeServer().catch(() => undefined)
-      return { ok: false, entry, errors, warnings: [] }
+      return { ok: false, entry, errors, warnings }
     }
     await server.listen(await allocateOsPort())
     const mod = await server.ssrLoadModule(entry)
@@ -73,7 +75,14 @@ export async function checkDeckContent(options: ContentCheckOptions): Promise<Co
         suggestion: '在入口文件添加 export default defineDeck({ ... })。',
       })
     } else {
-      errors.push(...validateDeckDefinition(deck, { file: entry, cwd }))
+      for (const issue of validateDeckDefinition(deck, { file: entry, cwd, requireNotes: options.config?.requireNotes })) {
+        if (issue.severity === 'warning') warnings.push(issue)
+        else errors.push(issue)
+      }
+      const ssrSmokeEnabled = options.ssrSmoke ?? options.config?.ssrSmoke ?? true
+      if (ssrSmokeEnabled && errors.length === 0 && !options.signal?.aborted) {
+        await runSsrSmokeCheck(server, deck, { entry, cwd, signal: options.signal }, errors)
+      }
     }
   } catch (error) {
     const peerError = error instanceof QaPeerMissingError
@@ -126,6 +135,6 @@ export async function checkDeckContent(options: ContentCheckOptions): Promise<Co
     entry,
     deck: deck as Record<string, any> | undefined,
     errors,
-    warnings: [],
+    warnings,
   }
 }

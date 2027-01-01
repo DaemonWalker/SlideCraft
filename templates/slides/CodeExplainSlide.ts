@@ -13,7 +13,7 @@ export default defineSlide({
       subtitle: '左侧代码，右侧讲解要点',
       language: 'ts',
       codeCaption: 'src/deck/slides/example/index.ts',
-      code: `import { defineSlide } from '@slidecraft/core'\nimport SlideComponent from './Slide.vue'\n\nexport default defineSlide({\n  id: 'example',\n  component: SlideComponent,\n  content: { 'zh-CN': { title: '示例', section: '核心' } },\n})`,
+      code: `import { defineSlide } from '@slidecraft/core'\nimport SlideComponent from './ExampleSlide.vue'\n\nexport default defineSlide({\n  id: 'example',\n  component: SlideComponent,\n  content: { 'zh-CN': { title: '示例', section: '核心' } },\n})`,
       points: [
         'defineSlide 保留 content 的字面类型推导',
         '基础语言必须提供 title 与 section 字符串',

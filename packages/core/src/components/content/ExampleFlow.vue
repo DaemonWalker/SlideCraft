@@ -185,7 +185,7 @@ const hasInput = computed(() => props.inputCode !== undefined || Boolean(slots.i
   padding: 14px 24px;
   border-bottom: 1px solid var(--line-dark);
   color: var(--on-dark-muted);
-  font-size: 16px;
+  font-size: 18px;
 }
 
 .example-flow--with-arrows.example-flow--horizontal > .example-flow__unified-stage:not(:last-child) .example-flow__unified-heading {
@@ -204,7 +204,7 @@ const hasInput = computed(() => props.inputCode !== undefined || Boolean(slots.i
   flex: none;
   color: var(--accent-on-dark);
   font-family: var(--font-code);
-  font-size: 13px;
+  font-size: 18px;
 }
 
 .example-flow__unified-arrow {

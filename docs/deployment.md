@@ -6,16 +6,17 @@
 
 ```bash
 npm install
-npm run build          # app 的 typecheck + vite build，输出单文件 app/dist/index.html
+npm run build:packages # 可选但推荐：显式强制构建 core/qa dist（根 prebuild 也会按内容 hash 自动确保新鲜）
+npm run build          # prebuild 确保包 dist 新鲜 + app typecheck + vite build，输出单文件 app/dist/index.html
 npm run check:offline  # 先普通 build，再以 file:// + offline:true 做断网检查
 ```
 
 `npm run build` 会：
 
-1. 对 `app`（含 `templates/slides`）执行 `vue-tsc --noEmit`。
-2. 编译 `@slidecraft/core` 源码和组装入口 `app/src/main.ts` 所选课件（默认 `demoDeck`，运行时用 `?deck=blueprint` 选蓝图示例），内嵌全局与蓝图 CSS。
-3. 通过 `vite-plugin-singlefile` 把 CSS、JS、SVG 与 Base64 附件内嵌进单个 HTML。
-4. 通过 `moduleGraphGuard()` 拒绝 QA／Playwright／QA 配置以及普通构建下的 `src/showcase/`、`ShowcaseApp.vue` 模块，并检查 HTML 不含相关特征字符串。
+1. 先经根 `prebuild` 检查 `@slidecraft/core` 与 `@slidecraft/qa` 的 `dist` 是否与源码 hash 一致（不一致才重建），并对 `app`（含 `templates/slides`）执行 `vue-tsc --noEmit`（类型解析到 core `dist/index.d.ts`）。
+2. 由 Vite 把 `@slidecraft/core` 预构建 ESM（`dist/index.js`，样式从 `dist/style.css` 自动引入）和组装入口 `app/src/main.ts` 所选课件（默认 `demoDeck`，运行时用 `?deck=blueprint` 选蓝图示例）打包，内嵌全局、蓝图与组件 scoped CSS。
+3. 通过 `vite-plugin-singlefile` 把 CSS、JS、SVG 与 Base64 附件内嵌进单个 HTML（不内联 core 的 external sourcemap）。
+4. 通过 `moduleGraphGuard()` 拒绝 QA／Playwright／QA 配置以及普通构建下的 `src/showcase/`、`ShowcaseApp.vue` 模块（按模块路径中的 `@slidecraft/qa`/`playwright` 等识别，对 core dist 同样有效），并检查 HTML 不含相关特征字符串。
 
 交付前注意：根 `npm run check` 的 typecheck 覆盖 core、`app`（含模板）与 QA；根脚本没有 `build:offline`（它定义在 `app` 和外部示例课件中，根目录直接用 `npm run build` 或 `npm run check:offline`）。
 
@@ -49,8 +50,16 @@ npx slidecraft-qa offline --html app/dist/index.html --query "?deck=blueprint"
 
 - `base: './'`、`@vitejs/plugin-vue()`、`viteSingleFile()`、`attachmentLimits()`（来自 `@slidecraft/core/vite`）和 `moduleGraphGuard()`（来自 `@slidecraft/qa/module-graph`）缺一不可；后者只用在 Node 构建配置中，不进入产物。
 - `resolve.dedupe` 在独立外部 `file:` 课件中**只写 `['vue']`**。若强 dedupe `'@lucide/vue'`，当外部课件位于 SlideCraft 目录树之外时，npm 可能把 `@lucide/vue` 放在 core 包旁而不是外部工程根目录，导致 Rollup 从课件根目录解析失败。原理与完整配置说明见 [`packages/core/README.md`](../packages/core/README.md#vite-配置建议)。
-- 在 `src/env.d.ts`（或同名声明文件）中包含 `declare module '*?attachment'`。core 是源码导出，消费方 Vite 直接编译 `.ts`/`.vue`，无需预构建 core `dist`。
-- 消费方 `tsconfig.json` 建议开启 `"allowImportingTsExtensions": true` 与 `"noEmit": true`（两个外部示例均已开启）。core 中被 Node `.mjs` 单测直接加载的自包含纯 `.ts` 模块链及部分共享纯工具在相对**值** import 上带显式 `.ts` 后缀；若外部工程运行 `tsc`/`vue-tsc` 时未开 `allowImportingTsExtensions`，会在这些 `.ts` 源文件上遇到 TS5097（`skipLibCheck` 不会跳过 `.ts` 源文件）。
+- 在 `src/env.d.ts`（或同名声明文件）中包含 `declare module '*?attachment'`。core 已是预构建 `dist`（ESM JS + `.d.ts` + CSS），消费方 Vite 只需用 `@vitejs/plugin-vue` 编译课件自己的 `.vue` 文件，不再编译 core 的 `.vue` 源码。
+- 消费方 `tsconfig.json` **不再需要** `"allowImportingTsExtensions": true`（两个外部示例已移除该开关，只保留自身 `vue-tsc --noEmit` 用的 `"noEmit": true`）。core `dist` 的 `.d.ts` 内部 `.ts` 说明符已改写为 `.js`，普通 `tsc` 非 `noEmit` 编译引用 core 类型的纯 `.ts` 文件也不会报 TS5097（tarball 集成测试专门覆盖了这一点）。
+
+### 2.1 `file:` 过渡期与 tarball 正式分发的差异（W9 因果说明）
+
+- **`file:` 过渡期（软链 + 已预构建 `dist`）**：npm 对 `file:../../packages/core` / `file:../../packages/qa` 在消费方 `node_modules/@slidecraft/` 下创建的是**符号链接**，模块 realpath 仍回到上游 `packages/core` / `packages/qa`。因为包入口现在指向 `dist/`：
+  - 消费方 Vite 加载的是上游已编译好的 `dist/index.js`（仍 import 裸包 `vue` 与 `@lucide/vue`），Node/QA 加载的是 `dist/cli.js` 等纯 JS，**不再要求 Node 擦除 `node_modules` 内的 `.ts`**。上游修改 `src` 后须在上游跑 `npm run build:packages`（或带 `pre*` 钩子的根命令）刷新 `dist`，再在外部工程重装/重启检查。
+  - **仍保留 `resolve.dedupe: ['vue']`**：软链 realpath 在上游仓库内，`vue` 可能被解析到上游 `node_modules/vue` 或消费方 `node_modules/vue`，`dedupe: ['vue']` 把两边强制归到消费工程那一份 Vue，避免响应式/provide/inject 双实例。`startQaServer` 与 `createContentCheckServer` 内部 Vite 也配了 `resolve: { dedupe: ['vue'] }`，QA SSR 烟测用原生 `import('vue')` / `import('@vue/server-renderer')` 与 `ssrLoadModule('@slidecraft/core')` 共享同一 Vue 实例。
+  - `server.fs.allow`（QA 临时 Vite server）会自动加入消费方 root/cwd、entry 目录、`os.tmpdir()` 和解析到的 `@slidecraft/core` 真实目录（realpath 后的 `packages/core`），因此软链外的 core dist 与内部 CSS/JS chunk 都能正常 serve。
+- **tarball / registry 正式分发（真实目录）**：`.tgz` 安装到消费方 `node_modules/@slidecraft/core` 与 `@slidecraft/qa` 是**真实目录而非 symlink**，向上查找依赖必命中消费方自己的 `node_modules`。此时 `vue`（core peer）由消费方直接安装，`@lucide/vue` 作为 core `dependencies` 自动装进消费方树；core dist 里 `@lucide/vue` 是外部 bare import，由 Vite 从 core dist 文件位置向上解析，**不强 dedupe `@lucide/vue`** 的规则依然安全。QA 的 `vite` / `@vitejs/plugin-vue` / `@slidecraft/core/vite` 等 peer 由 `packages/qa/src/resolve-peer.ts` **优先从消费工程 `cwd`** 按包 `exports` 解析 ESM 入口（`module-sync`/`import`/`default` 条件，避开 CJS `index.cjs`），失败回退 QA 自身上下文，仍失败报 `qa-peer-missing`。QA 包体只含编译后 `.js`/`.d.ts`（`files` 为 `dist`、`bin`、`templates`、`docs`、`README.md`、`CHANGELOG.md`），Node 可直接在 `node_modules` 真实目录中执行。消费方仍需显式安装 `vue`、`@lucide/vue`（或依赖 core dependency 自动安装，但直接 import 时须显式声明）、`vite`、`@vitejs/plugin-vue`、`vite-plugin-singlefile`（以及 QA 相关 `@vue/compiler-sfc`、`@vue/server-renderer`、类型工具 `typescript`/`vue-tsc`）。
 
 ### 3. 构建、报告与基线管理
 
@@ -71,11 +80,13 @@ npm run check:offline
 
 - `npm run dev` / `npm run dev:showcase` 仅用于人工预览（默认 7100，占用顺延），QA 默认使用系统分配端口的临时 server。
 - 在线组件库：https://daemonwalker.github.io/SlideCraft/ 。源码在 `app/src/showcase/`，`npm run build:pages` 使用 Vite `showcase` 模式动态挂载 `ShowcaseApp`；普通 `npm run build` 不含展示站代码。
-- CI 工作流 `.github/workflows/pages.yml`（`ubuntu-latest`、Node 24）在根目录 `npm ci` 后依次执行三个不依赖本机 Microsoft Edge、无需公网干净安装测试的验证步骤：`npm run typecheck`、`npm run test:unit`、`npm run check:content`，全部通过后再执行原有的 `npm run build:pages --workspace slidecraft-vue`（内部会再跑一次 typecheck，属正常行为），最后上传 `app/dist` 到 Pages。完整 `npm test`（含浏览器 Edge 与 `production-install` 联网安装）不在该 Pages 工作流中运行。首次部署需在 **Settings → Pages** 将 Source 设为 **GitHub Actions**。
+- CI 工作流：
+  - `.github/workflows/ci.yml`（`pull_request` 与 `push` 到 `main`，`ubuntu-latest`、Node 24）在 `npm ci` 后运行 `npm run build:packages` → `npm run typecheck` → `npm run test:unit` → `npm run check:content` → `npm run build` → `node scripts/verify-tarball-consumer.mjs --no-browser`（非 Edge tarball 干净安装冒烟：非 symlink、无 `allowImportingTsExtensions` 且非 `noEmit` 的 `vue-tsc`/`tsc`、`content` SSR 烟测、`vite build`、LF 校验）。`ubuntu-latest` 未预装本机 Microsoft Edge，该工作流不跑 Edge `visual`；含 Edge 的完整 tarball 验证（`visual` + `offline`）由本地或带 Edge 环境的 `npm test`（`tarball-install.test.mjs`）执行。
+  - `.github/workflows/pages.yml`（`push` 到 `main` 与手动触发，`ubuntu-latest`、Node 24）在根目录 `npm ci` 后依次运行 `npm run build:packages`、`npm run typecheck`、`npm run test:unit`、`npm run check:content`，再执行 `npm run build:pages --workspace slidecraft-vue`（其内部 `pre`/`typecheck` 均经 hash 缓存秒级跳过包重建），最后上传 `app/dist` 到 Pages。Pages job 的 `app/dist` 是该 job 独立构建的展示站产物，不当普通离线课件交付。首次部署需在 **Settings → Pages** 将 Source 设为 **GitHub Actions**。
 
 ## 离线验收清单
 
-自动执行（按任务范围，交付离线 HTML 前至少跑 `check`、`build`、`check:offline`，视觉相关再加 `check:visual` 和 `check:smoke`；CI 门禁为 `typecheck` + `test:unit` + `check:content` + `build:pages`）：
+自动执行（按任务范围，交付离线 HTML 前至少跑 `check`、`build`、`check:offline`，视觉相关再加 `check:visual` 和 `check:smoke`；CI 门禁见上节 `ci.yml` 与 `pages.yml`，均先 `build:packages`）：
 
 - [ ] `npm run check`（typecheck + `check:content`）与 `npm run test:unit` 通过；改动 core、QA、交互或模块图时 `npm test` 也通过（`npm test` 需本机 Microsoft Edge 与公网 npm registry，QA 测试内部串行，不并行跑两套）。
 - [ ] `npm run build` 成功，最后留在 `dist/index.html` 的是普通课件而非展示站。
@@ -90,11 +101,41 @@ npm run check:offline
   - [ ] 支持 Window Management API 的 Chrome／Edge 显示“演讲者”入口；授权后直接继续，无需二次点击。
   - [ ] 自动模式下观众窗口位于副屏并全屏，演讲者窗口在原主屏（URL 带 `presenter=1&session=<id>`），显示当前页、下一页、备注和计时。
   - [ ] 拒绝权限或自动跨屏全屏失败时自动进入兼容双窗口；把带“兼容模式”操作条的观众窗口移到副屏点击“全屏”后，操作条隐藏。
-  - [ ] 演讲者窗口翻页和切换语言能同步到观众窗口；在观众窗口改地址栏 Hash 或按翻页键不会偏离演讲者页码；切回旧页时该页累计讲述时间继续累加；页面内逐步显现或图片预览等局部状态按设计保持各自独立。
+  - [ ] 演讲者窗口翻页和切换语言能同步到观众窗口；当前页逐步显现步进与多个 `TabPanel` 页签选择同步到观众窗口，且下一页预览的 `StepReveal` 不被当前页步进污染；图片预览打开/关闭同步到观众窗口，观众本地按 Esc 只关本端直到演讲者下一次改变预览（`previewSeq` 变化）。在观众窗口改地址栏 Hash 或按翻页键不会偏离演讲者页码；切回旧页时该页累计讲述时间继续累加。
   - [ ] 刷新演讲者弹窗：用同一 `sessionId` 自动重连握手，观众保持观众视图与全屏、不弹启动失败提示。刷新观众主窗口：主窗口回到普通 `normal` 演示，演讲者弹窗在 8s 无观众心跳后指示灯变灰并继续单机。
   - [ ] 点击演讲者窗口“退出”：URL 中 `presenter`/`session` 先被 `replaceState` 清除（保留 `deck` 等参数与 `#/n`），观众收到 `exit` 回到普通演示并退出全屏；即使浏览器拦截弹窗的 `window.close()`，刷新该演讲者窗口也不会复活 presenter 角色。
   - [ ] 在观众窗口全屏按 `Esc` 或点退出按钮：观众发送 `exit` 并清理本端会话与全屏；直接刷新（非关闭清理）不会触发 `beforeunload` 的 `exit` 广播。
   - [ ] 直接用 X 关闭演讲者弹窗：观众在约 1s 轮询检测到 `window.closed` 后自行恢复普通演示并退出全屏；模拟观众超过 9s 无演讲者心跳但弹窗未关闭的场景时，观众仅本端恢复普通演示、不强关残留弹窗。
+
+### 多屏验收分层口径与实机验收记录表模板
+
+- **自动化分层结论**：Playwright 编排测试（`packages/qa/tests/presenter-sync.test.mjs`）通过 mock `getScreenDetails` 与 `requestFullscreen`、使用真实双窗口 `BroadcastChannel` 验证授权调用顺序、交互同步、权限/全屏失败回退、刷新重连与心跳失联恢复——这类结论**只能表述为“多屏逻辑与同步仿真通过”**。**自动化通过 ≠ 实机 Window Management 权限弹窗、跨屏全屏实际落屏或 OS 扩展模式已验收**，这些仍必须按上面 8 项清单在副屏实机上人工逐项勾选。
+- **AI 汇报纪律**：未完整做完下表实机验收时，AI 在总结/交付说明中只能声明“**未做实机多屏验收**”或写 `hardware-verified: no`；只有验收人填完全部 8 项勾选、`hardware-verified: yes` 且记录表已留存时，才可引用该表声明实机验收完成（引用时同时给出表内日期与浏览器版本）。
+
+可直接复制到验收记录 issue／交付报告的模板：
+
+```markdown
+## 实机多屏验收记录（Window Management / 跨屏全屏）
+
+- 日期：YYYY-MM-DD
+- 浏览器及版本：Microsoft Edge（或 Chrome）版本号：__________
+- 屏幕环境：
+  - 主屏分辨率 / 缩放（DPR）：____ × ____ / ____%（如 1920×1080 / 125%），排列坐标：____
+  - 副屏分辨率 / 缩放（DPR）：____ × ____ / ____%（如 2560×1440 / 100%），排列坐标：____，连接方式：扩展 / 其它：____
+- 课件与版本：deck id / 版本或 commit：__________；`npm run build` 普通离线 HTML 或 dev server URL：__________
+- 8 项逐项勾选（全部满足才勾 [x]，异常请写备注）：
+  - [ ] 1. 支持 Window Management API 的浏览器显示“演讲者”入口，授权后直接继续无需二次点击
+  - [ ] 2. 自动模式下观众窗口位于副屏并全屏，演讲者窗口在原主屏（URL 带 presenter=1&session=<id>），显示当前页、下一页、备注和计时
+  - [ ] 3. 拒绝权限或自动跨屏全屏失败时自动进入兼容双窗口；手动移到副屏全屏后“兼容模式”操作条隐藏
+  - [ ] 4. 翻页、切换语言、当前页步进（StepReveal）与多页签（TabPanel）同步；图片预览开关同步且观众 Esc 只关本地、previewSeq 变更后再同步；下一页预览不被当前页步进污染；观众改 Hash/翻页键不偏离；讲述时间切回继续累加
+  - [ ] 5. 刷新演讲者弹窗同 sessionId 自动重连且观众保持 audience/全屏不弹错；刷新观众主窗口回 normal，演讲者弹窗 8s 无心跳后指示灯变灰
+  - [ ] 6. 点演讲者“退出”清除 URL presenter/session（保留 deck 与 #/n），观众回普通演示并退出全屏；拦截 window.close() 后刷新不复活 presenter
+  - [ ] 7. 观众全屏 Esc 或退出按钮发送 exit 并清理本端会话/全屏；直接刷新不广播 beforeunload exit
+  - [ ] 8. 直接 X 关闭演讲者弹窗观众约 1s 内恢复普通演示；模拟观众 >9s 无心跳且弹窗未关时观众仅本端恢复、不强关残留弹窗
+- 实机异常与备注：__________
+- 验收人：__________
+- hardware-verified: yes | no
+```
 
 ## 离线资源规则与附件限制
 

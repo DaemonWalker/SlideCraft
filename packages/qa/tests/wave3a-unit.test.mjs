@@ -218,7 +218,7 @@ test('content-entry 与 index barrel 运行时导出集合完整，runContentCli
     'validateDeckDefinition', 'formatContentIssue', 'findForbiddenModules', 'findForbiddenHtmlMarkers',
     'moduleGraphGuard', 'settlePage', 'toLogicalRect', 'launchEdge', 'QaSetupError', 'startQaServer',
     'engineeringBlueprintTypographyProfile', 'resolveTypographyOptions', 'buildSnapshotData', 'diffSnapshots',
-    'matchesAllowPath', 'findMatchingAllowRule',
+    'matchesAllowPath', 'findMatchingAllowRule', 'strictRules',
   ]) {
     assert.ok(key in rootBarrel, `根 barrel 缺少导出 ${key}`)
   }
@@ -234,7 +234,13 @@ test('content-entry 与 index barrel 运行时导出集合完整，runContentCli
 
   const pkg = JSON.parse(fs.readFileSync(path.join(qaRoot, 'package.json'), 'utf8'))
   assert.deepEqual(pkg.engines, { node: '>=22.18' })
-  for (const target of [...Object.values(pkg.exports), ...Object.values(pkg.bin)]) {
+  const exportTargets = []
+  const collectTargets = (value) => {
+    if (typeof value === 'string') exportTargets.push(value)
+    else if (value && typeof value === 'object') Object.values(value).forEach(collectTargets)
+  }
+  collectTargets(pkg.exports)
+  for (const target of [...exportTargets, ...Object.values(pkg.bin)]) {
     assert.ok(fs.existsSync(path.resolve(qaRoot, String(target))), `目标文件不存在：${target}`)
   }
 
